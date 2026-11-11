@@ -1,0 +1,5 @@
+# dev environment (rg-minij-dev / aks-minij-dev)
+server:
+  replicas: 1
+client:
+  replicas: 1

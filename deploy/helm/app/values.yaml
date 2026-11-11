@@ -1,0 +1,56 @@
+# Defaults. Environment-specific values live in values/<env>.yaml; deploy-time
+# identifiers (registry, tags, identity ids, Front Door id) are passed with --set.
+
+image:
+  registry: ""          # e.g. acrminijdev.azurecr.io
+  pullPolicy: IfNotPresent
+
+server:
+  image:
+    repository: minijourney/server
+    tag: ""             # commit SHA; also exposed as APP_VERSION
+  replicas: 1
+  serviceAccountName: server   # created by infra/cluster (workload identity)
+  workloadIdentityClientId: "" # id-minij-server-dev client id
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+client:
+  image:
+    repository: minijourney/client
+    tag: ""
+  replicas: 1
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+keyVault:
+  name: ""
+  tenantId: ""
+  secrets:
+    - demo-secret
+
+# Front Door profile resource_guid. Front Door sends it as X-Azure-FDID; the
+# HTTPRoute only matches requests carrying it, so other Front Doors and
+# direct hits get a 404 from Traefik.
+frontDoorId: ""
+
+httpRoute:
+  gatewayName: traefik-gateway
+  gatewayNamespace: traefik
+  sectionName: web
+
+nodeSelector:
+  pool: workload
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]

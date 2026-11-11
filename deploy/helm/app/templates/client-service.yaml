@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-client
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+    app.kubernetes.io/name: client
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "app.selector" (dict "root" . "component" "client") | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

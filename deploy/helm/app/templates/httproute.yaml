@@ -1,0 +1,30 @@
+{{- $fdid := required "frontDoorId is required (X-Azure-FDID header match)" .Values.frontDoorId }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Values.httpRoute.gatewayName }}
+      namespace: {{ .Values.httpRoute.gatewayNamespace }}
+      sectionName: {{ .Values.httpRoute.sectionName }}
+  # No hostnames: matches any Host, so adding a custom domain later doesn't touch the chart.
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /api }
+          headers:
+            - { type: Exact, name: X-Azure-FDID, value: {{ $fdid | quote }} }
+      backendRefs:
+        - name: {{ .Release.Name }}-server
+          port: 80
+    - matches:
+        - path: { type: PathPrefix, value: / }
+          headers:
+            - { type: Exact, name: X-Azure-FDID, value: {{ $fdid | quote }} }
+      backendRefs:
+        - name: {{ .Release.Name }}-client
+          port: 80

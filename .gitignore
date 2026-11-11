@@ -1,0 +1,20 @@
+# Node
+node_modules/
+dist/
+*.log
+
+# Terraform (commit .terraform.lock.hcl, never state)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.tsbuildinfo

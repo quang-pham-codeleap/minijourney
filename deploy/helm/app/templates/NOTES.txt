@@ -1,0 +1,2 @@
+Deployed {{ .Release.Name }} (server {{ .Values.server.image.tag }}, client {{ .Values.client.image.tag }}) to namespace {{ .Release.Namespace }}.
+Traffic only reaches it through Front Door (X-Azure-FDID must equal {{ .Values.frontDoorId }}).
