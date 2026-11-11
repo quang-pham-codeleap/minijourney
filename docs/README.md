@@ -1,11 +1,12 @@
 # minijourney docs
 
-Open the HTML files in a browser. Both are standalone (no server needed).
+Open the HTML files in a browser. They are standalone (no server needed).
 
 | Page | What it shows |
 |---|---|
 | [architecture.html](architecture.html) | The whole setup on one diagram: request path (Browser → Front Door → LB → Traefik → Service → Pod), the Key Vault secret path, and the deploy path from GitHub Actions. Use the view buttons to step through each path. |
 | [k8s-concepts.html](k8s-concepts.html) | Core Kubernetes concepts explained with minijourney's own objects: Pod, Deployment, Service, Namespace, Gateway and HTTPRoute, ServiceAccount and workload identity, SecretProviderClass, RBAC, taints and nodeSelector, Helm releases. Ends with `kubectl` checks you can run. |
+| [resources.md](resources.md) | Every Azure, Terraform and in-cluster resource the setup creates: what it is and what problem it solves. Plus role assignments and rough costs. |
 
 Suggested order: skim the architecture diagram, then read the concepts page, then run its checklist against the cluster.
 
