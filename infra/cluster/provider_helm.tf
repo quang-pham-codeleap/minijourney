@@ -8,7 +8,6 @@ provider "helm" {
       api_version = "client.authentication.k8s.io/v1beta1"
       command     = "kubelogin"
       args        = local.kubelogin_args
-      env         = local.kubelogin_env
     }
   }
 }

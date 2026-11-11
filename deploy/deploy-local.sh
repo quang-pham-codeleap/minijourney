@@ -6,7 +6,6 @@
 # Usage: deploy/deploy-local.sh [tag]   (default: current git SHA, or "local-<timestamp>")
 set -euo pipefail
 
-export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.azure-codeleap}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 tag="${1:-$(git -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo "local-$(date +%Y%m%d%H%M%S)")}"

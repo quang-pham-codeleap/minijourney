@@ -5,7 +5,6 @@
 # Usage: infra/scripts/set-github-vars.sh [owner/repo]   (default: the origin remote)
 set -euo pipefail
 
-export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.azure-codeleap}"
 ENVIRONMENT="${GITHUB_ENVIRONMENT:-dev}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 

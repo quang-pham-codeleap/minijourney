@@ -1,4 +1,4 @@
-# Auth comes from the Azure CLI. Always run with AZURE_CONFIG_DIR=~/.azure-codeleap.
+# Auth comes from the Azure CLI login (az login). variables.tf only accepts the Playground subscription.
 provider "azurerm" {
   subscription_id     = var.subscription_id
   storage_use_azuread = true

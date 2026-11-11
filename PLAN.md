@@ -1,24 +1,22 @@
 # minijourney: minimal AKS hosting for one server and one SPA (Code Leap Playground)
 
-Handoff plan for an implementing agent. It recreates the core of the JTL Cloud platform hosting pattern, shrunk to one environment (`dev`) in one resource group:
+Handoff plan for an implementing agent. It builds a common Azure hosting pattern, shrunk to one environment (`dev`) in one resource group:
 
 - Front Door as the only public entry
 - Traefik with Gateway API inside AKS
 - workload identity and the Key Vault CSI driver
 - GitHub Actions deploying with OIDC and Helm
 
-Reference implementation (read-only, for patterns): `~/Documents/jtl/infra/jtl-platform-core-infrastructure/src/azure_aks.tf`, `src/kubernetes_gateway.tf`, `src/modules/service/`, and the account-service chart in `~/Documents/jtl/cloud-platform/jtl-platform-account-service/env/helm/accountservice/`. Never copy JTL names, IDs or secrets.
-
 ---
 
 ## Status at handoff (2026-11-11)
 
 **Done:**
-- Local repo `~/Documents/pet-projects/minijourney`, `git init` on branch `main`. No remote, no commits.
+- Local repo `minijourney`, `git init` on branch `main`. No remote, no commits.
 - Empty folder skeleton matching section 3. Each folder holds only a `.gitkeep`.
 - This plan, with the prefix `minij` and repo name `minijourney` filled in.
 - Read-only checks on the Playground subscription: the user is Owner, the SKU policy and vCPU quota are as described in section 0, and `Microsoft.Cdn` is not registered.
-- An Azure CLI login for Code Leap in `~/.azure-codeleap`, with the default subscription set to Playground. Re-run `AZURE_CONFIG_DIR=~/.azure-codeleap az login` if the token has expired (pick **2**, Playground).
+- An Azure CLI login for Code Leap, with the default subscription set to Playground. Re-run `az login` if the token has expired (pick Playground).
 
 **Decided (2026-11-11):**
 - GitHub repo: `quang-pham-codeleap/minijourney` (personal account; the repo doesn't exist yet).
@@ -42,14 +40,14 @@ Images were not built (no local Docker). Nothing exists in Azure yet, and no Git
   - `infra/scripts/verify.sh` (offline: fmt, validate, mocked variable-guard tests)
   - a `FRONTDOOR_HOSTNAME` GitHub variable for the smoke test
 - `azure/setup-helm` is pinned to v5.0.1, because v5.1.0 was less than two weeks old.
-- **Infra restructured before the first apply** to the jtl-platform-stripe / azure-project-setup layout (section 3, README "Infra layout"). The phase descriptions below still use the original file names: `identity.tf` + `rbac.tf` are now split into `integration_server.tf` / `integration_github.tf` (both roots), the AKS and Key Vault grants sit next to their resources, and the state location lives in `infra/backends/dev.json`.
+- **Infra restructured before the first apply** to the file layout described in README "Infra layout" (section 3, README "Infra layout"). The phase descriptions below still use the original file names: `identity.tf` + `rbac.tf` are now split into `integration_server.tf` / `integration_github.tf` (both roots), the AKS and Key Vault grants sit next to their resources, and the state location lives in `infra/backends/dev.json`.
 
 **Next (the user runs this):** README "First-time setup": bootstrap → `infra/azure` apply → `infra/cluster` apply → `deploy/deploy-local.sh` → `smoke.sh` → create the repo → `set-github-vars.sh` → push.
 
 ## 0. Guardrails (read first)
 
-1. **Azure CLI profile.** Every `az`, `terraform` and `kubelogin` command must run with `AZURE_CONFIG_DIR=~/.azure-codeleap`. The default `~/.azure` profile belongs to a different company tenant (JTL). Never use it, and never run `az logout` or `az account clear`.
-   - Before any change, run `AZURE_CONFIG_DIR=~/.azure-codeleap az account show`. It must report subscription **Playground** (`a5f932d9-c773-4a18-bba4-d37f82f974a3`) in tenant **CODE LEAP AG**.
+1. **Azure CLI login.** Every `az`, `terraform` and `kubelogin` command uses the Azure CLI login. If you keep logins for several tenants, give this one its own profile and export `AZURE_CONFIG_DIR` before running anything.
+   - Before any change, run `az account show`. It must report subscription **Playground** (`a5f932d9-c773-4a18-bba4-d37f82f974a3`) in tenant **CODE LEAP AG**.
 2. **Stay inside your own resource groups.** Create and touch only `rg-minij-dev` and `rg-minij-tfstate`. Never modify `rg-playground`, `rg-playground-init*`, `MC_rg-playground_*`, `rg-thanh-hoang`, `cl-*` or `NetworkWatcherRG`. They belong to colleagues.
 3. **Subscription policy "Resource SKU restrictions" (Deny effect):**
    - Front Door: only `Standard_AzureFrontDoor`. Premium and Private Link are impossible here.
@@ -65,7 +63,7 @@ Images were not built (no local Docker). Nothing exists in Azure yet, and no Git
 | Input | Default if the user has no preference |
 |---|---|
 | `prefix`: short, lowercase, alphanumeric, used in all names | **`minij`** (decided; already filled in below) |
-| GitHub `owner/repo` for the monorepo | repo name **`minijourney`**; ask the user for the owner. Local clone: `~/Documents/pet-projects/minijourney` (already `git init`ed, branch `main`, no remote yet) |
+| GitHub `owner/repo` for the monorepo | repo name **`minijourney`**; ask the user for the owner |
 | Server stack | Node 22 + TypeScript + Fastify, unless the user has existing server code |
 | Client stack | Vite + React + TypeScript SPA |
 | Custom domain | none; use the default `*.azurefd.net` endpoint hostname |
@@ -93,9 +91,9 @@ GitHub Actions (OIDC, environment "dev") ──> ACR acrminijdev (push) ──> 
 The design choices behind this:
 
 - **Same origin.** The SPA calls `/api/...` relatively, so there is no CORS and no build-time API URL.
-- **TLS ends at Front Door.** There is no cert-manager in the cluster; JTL does the same. The Front Door → origin hop is HTTP, which is acceptable for a playground. Section 10 says how to harden it.
+- **TLS ends at Front Door.** There is no cert-manager in the cluster. The Front Door → origin hop is HTTP, which is acceptable for a playground. Section 10 says how to harden it.
 - **Two layers keep traffic from bypassing Front Door.** The NSG admits only the `AzureFrontDoor.Backend` service tag, and the HTTPRoute header match on `X-Azure-FDID` rejects traffic from other customers' Front Doors.
-- **The platform owns namespaces, service accounts and RBAC (Terraform). The app repo owns workloads, Services and HTTPRoutes (Helm).** This is the JTL split.
+- **The platform owns namespaces, service accounts and RBAC (Terraform). The app repo owns workloads, Services and HTTPRoutes (Helm).** This is a common platform/app split.
 
 ## 3. Repository layout (one monorepo)
 
@@ -127,7 +125,7 @@ minijourney/
   .github/workflows/deploy.yaml
 ```
 
-There are two Terraform roots on purpose. The `helm` and `kubernetes` providers need a live cluster at plan time, so splitting avoids the chicken-and-egg problem JTL works around with `time_sleep` and `try()`.
+There are two Terraform roots on purpose. The `helm` and `kubernetes` providers need a live cluster at plan time, so splitting avoids the chicken-and-egg problem that single-root setups work around with `time_sleep` and `try()`.
 
 ## 4. Naming
 
@@ -236,7 +234,7 @@ This requires `kubelogin` on PATH and inherits `AZURE_CONFIG_DIR`.
 
 - **traefik.tf:**
   - namespace `traefik`
-  - `helm_release` `traefik` from `https://traefik.github.io/charts`, pinned to a current chart version (JTL uses 38.0.1). Values, mirroring JTL `src/kubernetes_gateway.tf`:
+  - `helm_release` `traefik` from `https://traefik.github.io/charts`, pinned to a current chart version. Values:
     - `providers.kubernetesGateway.enabled = true`, `providers.kubernetesIngress.enabled = false`
     - `gateway.enabled = true`, `gateway.listeners.web.namespacePolicy.from = "All"`
     - `ports.websecure.expose.default = false`
@@ -251,7 +249,7 @@ This requires `kubelogin` on PATH and inherits `AZURE_CONFIG_DIR`.
   - namespace `app` with label `app.kubernetes.io/part-of=minijourney`
   - ServiceAccount `server` in `app`, annotated `azure.workload.identity/client-id: <server_identity_client_id>`
   - optional: LimitRange with default requests `50m/64Mi`
-- **rbac.tf:** the JTL pattern from `src/kubernetes_gateway.tf` and `src/modules/service/azure_rbac.tf`. Azure RBAC for Kubernetes has no data actions for these CRDs.
+- **rbac.tf:** Azure RBAC for Kubernetes has no data actions for these CRDs.
   - ClusterRole `httproute-writer`: apiGroup `gateway.networking.k8s.io`, resource `httproutes`, all verbs
   - ClusterRole `secretproviderclass-writer`: apiGroup `secrets-store.csi.x-k8s.io`, resource `secretproviderclasses`, all verbs
   - two RoleBindings in `app`, subject `kind: User`, `name: <github identity principal (object) id>`
@@ -357,7 +355,7 @@ Model it on the account-service chart (`env/helm/accountservice/templates/`).
      6. `azure/aks-set-context` with `admin: false`, `use-kubelogin: true`
      7. `helm upgrade --install app deploy/helm/app -n app -f deploy/helm/app/values/dev.yaml --set image.registry=$ACR_LOGIN_SERVER --set server.image.tag=$SHA --set client.image.tag=$SHA --set server.workloadIdentityClientId=... --set keyVault.name=... --set keyVault.tenantId=... --set frontDoorId=... --atomic --wait --timeout 5m`
      8. smoke test: `curl -fsS https://<frontdoor host>/api/healthz`
-   - Pin third-party actions to commit SHAs (JTL practice).
+   - Pin third-party actions to commit SHAs (supply-chain hygiene).
    - Do not add a GitHub Actions workflow for the Terraform roots in v1. Infra is applied locally by the user.
 
 **Checkpoint:** a commit that changes the `/api/hello` message deploys through Actions, and the new message and `APP_VERSION` show up behind Front Door.
@@ -426,7 +424,7 @@ Stopping the cluster outside working hours removes most of the node cost.
 1. Add a custom domain on Front Door (managed certificate) and set the HTTPRoute `hostnames`.
 2. Switch the Front Door → origin hop to HTTPS:
    - add a cert on the Traefik `websecure` listener (cert-manager DNS-01) and the forwarding protocol `HttpsOnly`
-   - or move to Premium + Private Link if the policy is ever relaxed (JTL's design)
+   - or move to Premium + Private Link if the policy is ever relaxed
 3. Add Container Insights with a cost-scoped data collection rule, and Azure Monitor alerts on pod restarts.
-4. Add a GitHub Actions plan/apply workflow for `infra/` with a separate plan identity (read-only) and apply identity, as JTL core-infra does.
+4. Add a GitHub Actions plan/apply workflow for `infra/` with a separate plan identity (read-only) and apply identity.
 5. Add a second environment through a `prod.tfvars` file, with its own state key and GitHub environment.

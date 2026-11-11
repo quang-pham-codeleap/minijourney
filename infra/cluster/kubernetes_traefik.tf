@@ -5,8 +5,7 @@ resource "kubernetes_namespace_v1" "traefik" {
 }
 
 locals {
-  # Mirrors the JTL gateway setup, shrunk to one replica and exposed on a
-  # public IP that only Front Door may reach.
+  # One replica, exposed on a public IP that only Front Door may reach.
   traefik_values = {
     deployment = {
       replicas = 1

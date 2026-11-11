@@ -6,8 +6,6 @@
 # Idempotent: safe to re-run.
 set -euo pipefail
 
-export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.azure-codeleap}"
-
 # The state location has one copy: the file both roots pass to `terraform init -backend-config=`.
 BACKEND_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/backends/dev.json"
 backend() { jq -er --arg k "$1" '.[$k]' "$BACKEND_FILE"; }
@@ -22,12 +20,9 @@ STATE_CONTAINER="$(backend container_name)"
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
-# --- 1. guardrail: profile, subscription, tenant ------------------------------
-[[ "$AZURE_CONFIG_DIR" == "$HOME/.azure-codeleap" ]] \
-  || die "AZURE_CONFIG_DIR must be ~/.azure-codeleap (got $AZURE_CONFIG_DIR)"
-
+# --- 1. guardrail: subscription and tenant ------------------------------------
 account_json="$(az account show -o json 2>/dev/null)" \
-  || die "Not logged in. Run: AZURE_CONFIG_DIR=~/.azure-codeleap az login (pick Playground)"
+  || die "Not logged in. Run: az login (pick Playground)"
 sub_id="$(jq -r .id <<<"$account_json")"
 tenant_name="$(jq -r '.tenantDisplayName // empty' <<<"$account_json")"
 [[ "$sub_id" == "$EXPECTED_SUBSCRIPTION_ID" ]] || die "Wrong subscription $sub_id (expected Playground $EXPECTED_SUBSCRIPTION_ID)"

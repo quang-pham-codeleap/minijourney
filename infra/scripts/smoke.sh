@@ -4,7 +4,6 @@
 # Requires: terraform outputs from infra/azure, a working kubeconfig for the cluster.
 set -uo pipefail
 
-export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.azure-codeleap}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 outputs="$(terraform -chdir="$ROOT/infra/azure" output -json)"
 out() { jq -er --arg k "$1" '.[$k].value' <<<"$outputs"; }

@@ -36,7 +36,7 @@ The setup is built in four layers. Each one needs the one before it.
 | 3 | `infra/cluster` | Terraform | The shared platform inside Kubernetes: Gateway API, Traefik, namespace, RBAC |
 | 4 | `deploy/helm/app` | Helm (CI) | The app: Deployments, Services, HTTPRoute, SecretProviderClass |
 
-Layers 1–3 change rarely and are owned by "the platform". Layer 4 changes on every push and is owned by "the app". This split mirrors how JTL separates core infrastructure from service deployments.
+Layers 1–3 change rarely and are owned by "the platform". Layer 4 changes on every push and is owned by "the app". This is a common way to separate core infrastructure from service deployments.
 
 ## Terraform vocabulary
 
@@ -137,7 +137,7 @@ These resources get a request from a browser to the cluster's front door, and st
 
 **In minijourney.** Address space `10.50.0.0/16` (65,536 addresses).
 
-**Good to know.** Choose VNet ranges that don't overlap with networks you may later connect via peering or VPN. The JTL pattern uses the same idea with larger, planned ranges.
+**Good to know.** Choose VNet ranges that don't overlap with networks you may later connect via peering or VPN. Larger setups plan these ranges up front, one block per environment.
 
 ### Subnet `snet-aks`
 

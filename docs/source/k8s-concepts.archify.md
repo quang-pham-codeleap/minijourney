@@ -169,7 +169,6 @@ The Pod template carries the label `azure.workload.identity/use: "true"` and a c
 ## Check it yourself {#check}
 
 ```bash title="Look at each object in the running cluster"
-export AZURE_CONFIG_DIR=~/.azure-codeleap
 kubectl get nodes -L pool                         # system + workload nodes
 kubectl get gateway -n traefik                    # traefik-gateway, PROGRAMMED=True
 kubectl -n app get deploy,rs,pods,svc,httproute,secretproviderclass

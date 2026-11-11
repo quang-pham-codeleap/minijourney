@@ -1,6 +1,6 @@
 # minijourney
 
-A minimal version of the JTL Cloud hosting pattern, set up in the Code Leap **Playground** subscription. It has one environment (`dev`) and one resource group.
+A minimal Azure hosting pattern (Front Door, AKS with Gateway API, workload identity, GitHub OIDC deploys), set up in the Code Leap **Playground** subscription. It has one environment (`dev`) and one resource group.
 
 ```
 Browser ─HTTPS─> Front Door Standard ─HTTP─> PIP (NSG: AzureFrontDoor.Backend only)
@@ -30,7 +30,7 @@ See [PLAN.md](PLAN.md) for the design, the guardrails and the acceptance criteri
 
 ### Infra layout
 
-Both Terraform roots follow the file naming from JTL's azure-project-setup and jtl-platform-stripe:
+Both Terraform roots use the same file naming:
 
 | File | Holds |
 |---|---|
@@ -49,11 +49,9 @@ Both Terraform roots follow the file naming from JTL's azure-project-setup and j
 - Docker is **not** needed locally: `deploy-local.sh` builds images in ACR Tasks, and CI builds on the GitHub runner.
 - Node 22+ for local development of `server/` and `client/`
 
-> **Every `az`, `terraform` and `kubelogin` command must run with `AZURE_CONFIG_DIR=~/.azure-codeleap`.**
-> The default `~/.azure` profile belongs to a different tenant (JTL). Never run `az logout` or `az account clear`.
+> Every `az`, `terraform` and `kubelogin` command uses your Azure CLI login. If you keep logins for several tenants, give this one its own profile: `export AZURE_CONFIG_DIR=<profile dir>` in each shell before running anything.
 
 ```bash
-export AZURE_CONFIG_DIR=~/.azure-codeleap
 az login                     # pick "Playground" if prompted
 az account show              # must say Playground / CODE LEAP AG
 ```
@@ -63,8 +61,6 @@ az account show              # must say Playground / CODE LEAP AG
 Follow this order: **bootstrap → azure → cluster → first deploy → GitHub vars → push**.
 
 ```bash
-export AZURE_CONFIG_DIR=~/.azure-codeleap
-
 # 1. Bootstrap (idempotent): Microsoft.Cdn + state storage + your blob data role
 infra/bootstrap.sh
 

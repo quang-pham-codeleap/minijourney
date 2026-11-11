@@ -18,7 +18,6 @@ The pages were generated with [Archify](https://github.com/tt-a1i/archify) from 
 |---|---|
 | `source/architecture.json` | `architecture.html` |
 | `source/k8s-concepts.archify.md` | `k8s-concepts.html` |
-| `source/receipts/` | Validation receipts from the last build |
 
 Regenerate from the repo root:
 
