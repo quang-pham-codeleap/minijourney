@@ -1,5 +1,6 @@
-# Azure RBAC for Kubernetes has no data actions for these CRDs, so the GitHub
-# deploy identity gets them via plain Kubernetes RBAC, scoped to "app" only.
+# The part of CI's access that Azure RBAC cannot express. Azure RBAC for Kubernetes has no data
+# actions for these CRDs, so the GitHub deploy identity gets them via plain Kubernetes RBAC, scoped
+# to the app namespace only. Its Azure grants are in infra/azure/integration_github.tf.
 # (Pattern from JTL core-infra: kubernetes_gateway.tf / modules/service.)
 
 resource "kubernetes_cluster_role_v1" "httproute_writer" {

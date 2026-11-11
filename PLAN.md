@@ -34,15 +34,17 @@ Reference implementation (read-only, for patterns): `~/Documents/jtl/infra/jtl-p
 
 Images were not built (no local Docker). Nothing exists in Azure yet, and no GitHub repo has been created. Deviations from the text below:
 - **azurerm 5.x** requires a `node_provisioning_profile` block on the cluster. It is set to `mode = "Manual"`, which keeps classic node pools.
-- **The Traefik chart no longer ships the Gateway API CRDs** (since v38). `infra/cluster/gateway_api.tf` installs the standard-channel bundle `v1.6.1` with `kubernetes_manifest` before Traefik.
+- **The Traefik chart no longer ships the Gateway API CRDs** (since v38). `infra/cluster/kubernetes_gateway_api.tf` installs the standard-channel bundle `v1.6.1` with `kubernetes_manifest` before Traefik.
 - A `time_sleep` (90s) after the Key Vault Secrets Officer grant avoids a 403 when the first apply writes `demo-secret`.
 - Extra helpers:
   - `deploy/deploy-local.sh` (Phase 5 manual deploy through `az acr build`)
-  - `infra/scripts/verify.sh` (acceptance checks 1–5 and 7)
+  - `infra/scripts/smoke.sh` (acceptance checks 1–5 and 7)
+  - `infra/scripts/verify.sh` (offline: fmt, validate, mocked variable-guard tests)
   - a `FRONTDOOR_HOSTNAME` GitHub variable for the smoke test
 - `azure/setup-helm` is pinned to v5.0.1, because v5.1.0 was less than two weeks old.
+- **Infra restructured before the first apply** to the jtl-platform-stripe / azure-project-setup layout (section 3, README "Infra layout"). The phase descriptions below still use the original file names: `identity.tf` + `rbac.tf` are now split into `integration_server.tf` / `integration_github.tf` (both roots), the AKS and Key Vault grants sit next to their resources, and the state location lives in `infra/backends/dev.json`.
 
-**Next (the user runs this):** README "First-time setup": bootstrap → `infra/azure` apply → `infra/cluster` apply → `deploy/deploy-local.sh` → `verify.sh` → create the repo → `set-github-vars.sh` → push.
+**Next (the user runs this):** README "First-time setup": bootstrap → `infra/azure` apply → `infra/cluster` apply → `deploy/deploy-local.sh` → `smoke.sh` → create the repo → `set-github-vars.sh` → push.
 
 ## 0. Guardrails (read first)
 
@@ -102,14 +104,22 @@ minijourney/
   README.md                      # runbook: deploy, stop/start, teardown
   infra/
     bootstrap.sh                 # Phase 1: provider registration + tfstate storage (az CLI, idempotent)
+    backends/dev.json            # state location: -backend-config for both roots, read by bootstrap.sh
+    modules/atoms/               # workload-identity, key-vault
     azure/                       # Terraform root 1: Azure resources only
-      versions.tf backend.tf providers.tf variables.tf dev.tfvars
-      network.tf aks.tf acr.tf keyvault.tf identity.tf rbac.tf frontdoor.tf outputs.tf
+      main.tf provider_azurerm.tf variables.tf local.tf outputs.tf vars/dev.tfvars tests/
+      azure_resource_group.tf azure_network.tf azure_aks.tf azure_container_registry.tf
+      azure_key_vault.tf azure_front_door.tf azure_front_door_waf.tf
+      integration_server.tf integration_github.tf
     cluster/                     # Terraform root 2: in-cluster platform (helm + kubernetes providers)
-      versions.tf backend.tf providers.tf variables.tf
-      traefik.tf namespaces.tf rbac.tf outputs.tf
+      main.tf provider_azurerm.tf provider_kubernetes.tf provider_helm.tf variables.tf outputs.tf
+      data_azure.tf              # root 1 outputs -> local.azure
+      kubernetes_gateway_api.tf kubernetes_traefik.tf kubernetes_app_namespace.tf
+      integration_server.tf integration_github.tf
     scripts/
       set-github-vars.sh         # copies terraform outputs into GitHub environment "dev" variables
+      verify.sh                  # offline checks
+      smoke.sh                   # live acceptance checks
   server/                        # API, Dockerfile
   client/                        # SPA, Dockerfile, nginx.conf
   deploy/helm/app/               # one chart for both workloads

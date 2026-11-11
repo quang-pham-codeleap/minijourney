@@ -15,7 +15,7 @@ resource "azurerm_subnet" "aks" {
   address_prefixes     = ["10.50.0.0/22"]
 }
 
-# Front Door origin. Traefik's LoadBalancer Service adopts this IP (Phase 3)
+# Front Door origin. Traefik's LoadBalancer Service adopts this IP (infra/cluster/kubernetes_traefik.tf)
 # through the azure-pip-name annotation, so the address survives reinstalls.
 resource "azurerm_public_ip" "gateway" {
   name                = "pip-${var.prefix}-gateway-${var.environment}"

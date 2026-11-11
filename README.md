@@ -15,15 +15,33 @@ See [PLAN.md](PLAN.md) for the design, the guardrails and the acceptance criteri
 | Path | What |
 |---|---|
 | `infra/bootstrap.sh` | Phase 1: registers `Microsoft.Cdn`, creates the Terraform state storage (Entra ID auth only) |
+| `infra/backends/dev.json` | The Terraform state location, used by both roots and by `bootstrap.sh` |
 | `infra/azure/` | Terraform root 1: RG, VNet, AKS, ACR, Key Vault, identities, RBAC, Front Door |
 | `infra/cluster/` | Terraform root 2: Gateway API CRDs, Traefik, namespace `app`, service account, deploy RBAC |
+| `infra/modules/atoms/` | `workload-identity` and `key-vault`, called from `infra/azure` |
+| `infra/scripts/verify.sh` | Offline checks: `fmt`, `validate`, mocked tests. No Azure login needed |
+| `infra/scripts/smoke.sh` | Live acceptance checks against the deployed stack |
 | `infra/scripts/set-github-vars.sh` | Copies Terraform outputs into the GitHub environment `dev` |
-| `infra/scripts/verify.sh` | Runs the automatable acceptance checks |
 | `server/` | Node 22 + TypeScript + Fastify API on `:8080` |
 | `client/` | Vite + React SPA, served by unprivileged nginx on `:8080` |
 | `deploy/helm/app/` | One chart for both workloads, the SecretProviderClass and the HTTPRoute |
 | `deploy/deploy-local.sh` | Manual deploy from a laptop (images built with `az acr build`, no Docker needed) |
 | `.github/workflows/deploy.yaml` | On a push to `main`: build, push, helm deploy, smoke test |
+
+### Infra layout
+
+Both Terraform roots follow the file naming from JTL's azure-project-setup and jtl-platform-stripe:
+
+| File | Holds |
+|---|---|
+| `main.tf` | `terraform {}`: version pins, and the backend with only its `key`. The rest of the state location comes from `../backends/dev.json` |
+| `provider_<name>.tf` | Provider configuration |
+| `variables.tf`, `local.tf`, `outputs.tf` | Inputs, names, and outputs grouped by the consumer that reads them |
+| `azure_<thing>.tf`, `kubernetes_<thing>.tf` | Shared infrastructure, together with the grants it needs itself |
+| `integration_<consumer>.tf` | Everything one consumer gets. `integration_server.tf` has the server pod's identity, its secret and its access. `integration_github.tf` has what CI may do. Both roots have one of each |
+| `data_azure.tf` (cluster) | The only place root 2 reads root 1's outputs (`local.azure.*`) |
+
+`infra/azure/local.tf` owns the Kubernetes names that Azure depends on (namespace `app`, service account `server`). `infra/cluster` reads them from the outputs, so the federated credential and the namespace can't disagree.
 
 ## Prerequisites
 
@@ -51,8 +69,8 @@ export AZURE_CONFIG_DIR=~/.azure-codeleap
 infra/bootstrap.sh
 
 # 2. Azure resources (~10-15 min, AKS takes most of it)
-terraform -chdir=infra/azure init
-terraform -chdir=infra/azure apply -var-file=dev.tfvars
+terraform -chdir=infra/azure init -backend-config=../backends/dev.json
+terraform -chdir=infra/azure apply -var-file=vars/dev.tfvars
 
 #    Cluster access (your RBAC Cluster Admin grant can take a few minutes to propagate)
 az aks get-credentials -g rg-minij-dev -n aks-minij-dev --overwrite-existing
@@ -60,7 +78,7 @@ kubelogin convert-kubeconfig -l azurecli
 kubectl get nodes            # 2 nodes: system + workload
 
 # 3. In-cluster platform: Gateway API CRDs, Traefik, namespace/SA/RBAC
-terraform -chdir=infra/cluster init
+terraform -chdir=infra/cluster init -backend-config=../backends/dev.json
 terraform -chdir=infra/cluster apply
 
 kubectl -n traefik get svc traefik     # EXTERNAL-IP = pip-minij-gateway-dev
@@ -70,7 +88,7 @@ curl -i https://$(terraform -chdir=infra/azure output -raw frontdoor_endpoint_ho
 
 # 4. First manual deploy (Phase 5 checkpoint)
 deploy/deploy-local.sh
-infra/scripts/verify.sh
+infra/scripts/smoke.sh
 
 # 5. GitHub: create the repo, push, set environment variables
 gh repo create quang-pham-codeleap/minijourney --private --source . --remote origin
@@ -81,7 +99,7 @@ git push -u origin main      # triggers .github/workflows/deploy.yaml
 
 ### GitHub OIDC subject
 
-The deploy identity's federated credential trusts `repo:quang-pham-codeleap/minijourney:environment:dev` by default. If the repo or account sends a customized subject (for example one with immutable IDs, `repo:<owner>@<id>/<repo>@<id>:environment:dev`), set `github_oidc_subject` in `infra/azure/dev.tfvars` and re-apply. A mismatch shows up in Actions as `AADSTS700213`. `set-github-vars.sh` warns when the repo uses a custom template.
+The deploy identity's federated credential trusts `repo:quang-pham-codeleap/minijourney:environment:dev` by default. If the repo or account sends a customized subject (for example one with immutable IDs, `repo:<owner>@<id>/<repo>@<id>:environment:dev`), set `github_oidc_subject` in `infra/azure/vars/dev.tfvars` and re-apply. A mismatch shows up in Actions as `AADSTS700213`. `set-github-vars.sh` warns when the repo uses a custom template.
 
 ## Day-to-day
 
@@ -113,7 +131,7 @@ Front Door's base fee (~€35/month) keeps running while the cluster is stopped.
 ```bash
 helm uninstall app -n app
 terraform -chdir=infra/cluster destroy
-terraform -chdir=infra/azure destroy -var-file=dev.tfvars
+terraform -chdir=infra/azure destroy -var-file=vars/dev.tfvars
 az group delete -n rg-minij-tfstate     # state storage, manual
 ```
 

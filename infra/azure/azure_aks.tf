@@ -98,3 +98,28 @@ resource "azurerm_kubernetes_cluster_node_pool" "workload" {
     ignore_changes = [orchestrator_version, node_count]
   }
 }
+
+# --- What the cluster itself needs -------------------------------------------
+
+resource "azurerm_role_assignment" "kubelet_acr_pull" {
+  scope                            = azurerm_container_registry.main.id
+  role_definition_name             = "AcrPull"
+  principal_id                     = azurerm_kubernetes_cluster.main.kubelet_identity[0].object_id
+  skip_service_principal_aad_check = true
+}
+
+# Needed to adopt the gateway PIP (azure_network.tf) and to use snet-aks.
+resource "azurerm_role_assignment" "aks_network_contributor" {
+  scope                            = azurerm_resource_group.main.id
+  role_definition_name             = "Network Contributor"
+  principal_id                     = azurerm_kubernetes_cluster.main.identity[0].principal_id
+  skip_service_principal_aad_check = true
+}
+
+# --- Your access --------------------------------------------------------------
+# Local accounts are disabled and subscription Owner grants no Kubernetes rights.
+resource "azurerm_role_assignment" "user_aks_cluster_admin" {
+  scope                = azurerm_kubernetes_cluster.main.id
+  role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
+  principal_id         = data.azurerm_client_config.current.object_id
+}

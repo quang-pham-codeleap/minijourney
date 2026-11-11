@@ -15,4 +15,5 @@ provider "azurerm" {
   }
 }
 
+# Whoever runs Terraform: the tenant for the vault, and the principal that gets admin grants.
 data "azurerm_client_config" "current" {}

@@ -46,7 +46,7 @@ custom="$(gh api "repos/$repo/actions/oidc/customization/sub" 2>/dev/null || ech
 if [[ "$(jq -r '.use_default // true' <<<"$custom")" == "false" ]]; then
   echo "!!  $repo uses a customized OIDC subject template: $custom"
   echo "!!  Federated credential expects: $expected_sub"
-  echo "!!  If they differ, set github_oidc_subject in infra/azure/dev.tfvars and re-apply."
+  echo "!!  If they differ, set github_oidc_subject in infra/azure/vars/dev.tfvars and re-apply."
 else
   echo "==> OIDC subject: $expected_sub (default template)"
 fi

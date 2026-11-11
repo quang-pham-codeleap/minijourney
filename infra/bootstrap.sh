@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 # Phase 1: one-time bootstrap for minijourney.
 #   - registers Microsoft.Cdn (the only subscription-wide change)
-#   - creates rg-minij-tfstate + a storage account for Terraform state (Entra ID auth only)
+#   - creates the Terraform state storage named in backends/dev.json (Entra ID auth only)
 #   - grants the signed-in user blob data access so `terraform init` works
 # Idempotent: safe to re-run.
 set -euo pipefail
 
 export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.azure-codeleap}"
 
-EXPECTED_SUBSCRIPTION_ID="a5f932d9-c773-4a18-bba4-d37f82f974a3"   # Playground
+# The state location has one copy: the file both roots pass to `terraform init -backend-config=`.
+BACKEND_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/backends/dev.json"
+backend() { jq -er --arg k "$1" '.[$k]' "$BACKEND_FILE"; }
+
+EXPECTED_SUBSCRIPTION_ID="$(backend subscription_id)"   # Playground
 EXPECTED_TENANT_NAME="CODE LEAP AG"
 LOCATION="westeurope"
-STATE_RG="rg-minij-tfstate"
-STATE_SA="${STATE_SA:-stminijtfstate}"   # must match backend.tf in both roots
-STATE_CONTAINER="tfstate"
+STATE_RG="$(backend resource_group_name)"
+STATE_SA="$(backend storage_account_name)"
+STATE_CONTAINER="$(backend container_name)"
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -51,7 +55,7 @@ if az storage account show -g "$STATE_RG" -n "$STATE_SA" -o none 2>/dev/null; th
   log "Storage account $STATE_SA exists"
 else
   avail="$(az storage account check-name -n "$STATE_SA" --query nameAvailable -o tsv)"
-  [[ "$avail" == "true" ]] || die "Storage account name $STATE_SA is taken globally. Re-run with STATE_SA=<other> and update infra/*/backend.tf"
+  [[ "$avail" == "true" ]] || die "Storage account name $STATE_SA is taken globally. Change storage_account_name in $BACKEND_FILE and re-run"
   log "Creating storage account $STATE_SA"
   az storage account create -g "$STATE_RG" -n "$STATE_SA" -l "$LOCATION" \
     --sku Standard_LRS --kind StorageV2 \
@@ -97,6 +101,6 @@ done
 cat <<EOF
 
 Bootstrap done. Next:
-  cd infra/azure   && terraform init
-  cd infra/cluster && terraform init
+  terraform -chdir=infra/azure   init -backend-config=../backends/dev.json
+  terraform -chdir=infra/cluster init -backend-config=../backends/dev.json
 EOF
