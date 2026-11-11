@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "123ecc80-d841-424c-a953-8d9388acd3f5",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/quangpham/Documents/pet-projects/minijourney/docs/source/architecture.json",
+  "output": "/Users/quangpham/Documents/pet-projects/minijourney/docs/architecture.html",
+  "specification": {
+    "sha256": "c8314278be13e55dd36f5d68c1281cac916580492ebf3cbf56444195fca9e21a",
+    "bytes": 9050
+  },
+  "artifact": {
+    "sha256": "48c07d1ff677363e99710c975edcf03a417b9f67cf2a44db7409013839537c76",
+    "bytes": 842973
+  }
+}

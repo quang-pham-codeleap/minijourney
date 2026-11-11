@@ -1,0 +1,440 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "minijourney on AKS: request, secret and deploy paths",
+    "output": "docs/architecture.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "request",
+        "label": "Request path",
+        "focus": [
+          "browser",
+          "afd",
+          "lb",
+          "traefik",
+          "route",
+          "svc_server",
+          "svc_client",
+          "pod_server",
+          "pod_client"
+        ],
+        "note": "TLS ends at Front Door. Traefik only forwards requests whose X-Azure-FDID header matches the HTTPRoute."
+      },
+      {
+        "id": "secret",
+        "label": "Secret without a password",
+        "focus": [
+          "pod_server",
+          "spc",
+          "server_id",
+          "kv"
+        ],
+        "note": "The CSI driver trades the pod's ServiceAccount token for an Entra token, reads Key Vault and mounts the file."
+      },
+      {
+        "id": "deploy",
+        "label": "Deploy on push",
+        "focus": [
+          "github",
+          "acr",
+          "apiserver",
+          "pod_client",
+          "pod_server"
+        ],
+        "note": "CI logs in through OIDC, pushes images tagged with the commit SHA, then runs helm upgrade into namespace app."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "any user",
+      "pos": [
+        30,
+        400
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "afd",
+      "type": "cloud",
+      "label": "Front Door Standard",
+      "sublabel": "TLS ends here \u00b7 WAF",
+      "tag": "afd-minij-dev",
+      "pos": [
+        222,
+        400
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "lb",
+      "type": "security",
+      "label": "Azure LB + public IP",
+      "sublabel": "NSG: Front Door only",
+      "tag": "pip-minij-gateway-dev",
+      "pos": [
+        434,
+        400
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "traefik",
+      "type": "backend",
+      "label": "Traefik Gateway",
+      "sublabel": "listener web :80",
+      "tag": "ns traefik",
+      "pos": [
+        646,
+        400
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "route",
+      "type": "security",
+      "label": "HTTPRoute app",
+      "sublabel": "needs X-Azure-FDID",
+      "tag": "ns app",
+      "pos": [
+        646,
+        230
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "svc_server",
+      "type": "backend",
+      "label": "Service app-server",
+      "sublabel": "ClusterIP :80",
+      "tag": "ns app",
+      "pos": [
+        842,
+        310
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "svc_client",
+      "type": "frontend",
+      "label": "Service app-client",
+      "sublabel": "ClusterIP :80",
+      "tag": "ns app",
+      "pos": [
+        842,
+        490
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "pod_server",
+      "type": "backend",
+      "label": "Pod app-server",
+      "sublabel": "Fastify :8080",
+      "tag": "Deployment",
+      "pos": [
+        1034,
+        310
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "pod_client",
+      "type": "frontend",
+      "label": "Pod app-client",
+      "sublabel": "nginx SPA :8080",
+      "tag": "Deployment",
+      "pos": [
+        1034,
+        490
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "spc",
+      "type": "security",
+      "label": "Secrets Store CSI",
+      "sublabel": "SPC app-kv",
+      "tag": "ns app",
+      "pos": [
+        1034,
+        180
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "kv",
+      "type": "database",
+      "label": "Key Vault",
+      "sublabel": "demo-secret",
+      "tag": "kv-minij-dev-*",
+      "pos": [
+        1034,
+        40
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "server_id",
+      "type": "security",
+      "label": "Managed identity",
+      "sublabel": "trusts sa app/server",
+      "tag": "id-minij-server-dev",
+      "pos": [
+        842,
+        40
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "apiserver",
+      "type": "cloud",
+      "label": "AKS API server",
+      "sublabel": "Entra ID + Azure RBAC",
+      "tag": "control plane",
+      "pos": [
+        646,
+        620
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "github",
+      "type": "external",
+      "label": "GitHub Actions",
+      "sublabel": "OIDC, no stored secret",
+      "tag": "id-minij-github-dev",
+      "pos": [
+        30,
+        760
+      ],
+      "size": [
+        136,
+        62
+      ]
+    },
+    {
+      "id": "acr",
+      "type": "database",
+      "label": "Container Registry",
+      "sublabel": "server, client :SHA",
+      "tag": "acrminijdev",
+      "pos": [
+        1034,
+        760
+      ],
+      "size": [
+        136,
+        62
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Azure \u00b7 rg-minij-dev \u00b7 westeurope",
+      "wraps": [
+        "afd",
+        "lb",
+        "traefik",
+        "route",
+        "svc_server",
+        "svc_client",
+        "pod_server",
+        "pod_client",
+        "spc",
+        "kv",
+        "server_id",
+        "apiserver",
+        "acr"
+      ],
+      "pad": 22
+    },
+    {
+      "kind": "security-group",
+      "label": "AKS cluster aks-minij-dev",
+      "wraps": [
+        "traefik",
+        "route",
+        "svc_server",
+        "svc_client",
+        "pod_server",
+        "pod_client",
+        "spc",
+        "apiserver"
+      ],
+      "pad": 16
+    }
+  ],
+  "connections": [
+    {
+      "from": "browser",
+      "to": "afd",
+      "label": "HTTPS",
+      "variant": "emphasis"
+    },
+    {
+      "from": "afd",
+      "to": "lb",
+      "label": "HTTP :80",
+      "variant": "emphasis"
+    },
+    {
+      "from": "lb",
+      "to": "traefik",
+      "label": "HTTP :80",
+      "variant": "emphasis"
+    },
+    {
+      "from": "route",
+      "to": "traefik",
+      "label": "rules",
+      "variant": "dashed"
+    },
+    {
+      "from": "traefik",
+      "to": "svc_server",
+      "label": "/api*",
+      "variant": "emphasis"
+    },
+    {
+      "from": "traefik",
+      "to": "svc_client",
+      "label": "/*",
+      "variant": "emphasis"
+    },
+    {
+      "from": "svc_server",
+      "to": "pod_server",
+      "label": ":8080"
+    },
+    {
+      "from": "svc_client",
+      "to": "pod_client",
+      "label": ":8080"
+    },
+    {
+      "from": "spc",
+      "to": "pod_server",
+      "label": "mount file"
+    },
+    {
+      "from": "spc",
+      "to": "kv",
+      "label": "read secret",
+      "variant": "security"
+    },
+    {
+      "from": "spc",
+      "to": "server_id",
+      "label": "SA token",
+      "variant": "security",
+      "fromSide": "left",
+      "toSide": "bottom"
+    },
+    {
+      "from": "github",
+      "to": "apiserver",
+      "label": "helm upgrade",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "from": "github",
+      "to": "acr",
+      "label": "push images",
+      "variant": "dashed"
+    },
+    {
+      "from": "acr",
+      "to": "pod_client",
+      "label": "image pull",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Request path",
+      "items": [
+        "Front Door ends TLS and sends plain HTTP to the gateway public IP",
+        "The LB's NSG admits only the AzureFrontDoor.Backend service tag",
+        "Traefik matches the HTTPRoute: /api to app-server, everything else to app-client",
+        "A request without our X-Azure-FDID header gets a 404 from Traefik"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Who creates what",
+      "items": [
+        "infra/azure (Terraform): RG, VNet, AKS, ACR, Key Vault, identities, Front Door, public IP",
+        "infra/cluster (Terraform): Gateway API CRDs, Traefik, namespace app, ServiceAccount server, CI RBAC",
+        "deploy/helm/app (Helm): Deployments, Services, HTTPRoute, SecretProviderClass"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Node pools",
+      "items": [
+        "system pool: 1 node, tainted CriticalAddonsOnly, runs cluster add-ons only",
+        "workload pool: 1-2 nodes (autoscaler), label pool=workload",
+        "Traefik and both app pods use nodeSelector pool=workload"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Access without secrets",
+      "items": [
+        "The kubelet pulls images with its AcrPull grant (both pods)",
+        "CI writes only in namespace app: Azure RBAC Writer plus Kubernetes RBAC for HTTPRoutes and SecretProviderClasses",
+        "Local accounts are off; kubectl logs in through Entra ID with kubelogin"
+      ]
+    }
+  ]
+}

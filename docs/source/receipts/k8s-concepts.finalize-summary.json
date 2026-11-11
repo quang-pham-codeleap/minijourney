@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "explainer",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/quangpham/Documents/pet-projects/minijourney/docs/source/k8s-concepts.archify.md",
+    "sha256": "4d53c18aff25f4156cfd7b8fa81ad81d297f9341ee663ac0924a0c6e74d18e72",
+    "bytes": 13030
+  },
+  "artifact": {
+    "path": "/Users/quangpham/Documents/pet-projects/minijourney/docs/k8s-concepts.html",
+    "sha256": "6485eecfe94ae6b724c55c1458889812060525ddcef4017184c943a08f91a89f",
+    "bytes": 1742290
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "not-run"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/quangpham/Documents/pet-projects/minijourney/docs/k8s-concepts.finalize.json",
+    "summaryReceipt": "/Users/quangpham/Documents/pet-projects/minijourney/docs/k8s-concepts.finalize-summary.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-11T16:21:39.719Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1464,
+  "browserCheck": {
+    "requested": false,
+    "ran": false
+  }
+}

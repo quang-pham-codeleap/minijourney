@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/quangpham/Documents/pet-projects/minijourney/docs/source/architecture.json",
+    "sha256": "c8314278be13e55dd36f5d68c1281cac916580492ebf3cbf56444195fca9e21a",
+    "bytes": 9050
+  },
+  "artifact": {
+    "path": "/Users/quangpham/Documents/pet-projects/minijourney/docs/architecture.html",
+    "sha256": "48c07d1ff677363e99710c975edcf03a417b9f67cf2a44db7409013839537c76",
+    "bytes": 842973
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/quangpham/Documents/pet-projects/minijourney/docs/architecture.finalize.json",
+    "summaryReceipt": "/Users/quangpham/Documents/pet-projects/minijourney/docs/architecture.finalize-summary.json",
+    "browserCheckReceipt": "/Users/quangpham/Documents/pet-projects/minijourney/docs/architecture.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-11T16:21:39.719Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 7761,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}
