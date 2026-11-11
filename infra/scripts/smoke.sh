@@ -43,6 +43,8 @@ echo "5. In-cluster request without X-Azure-FDID -> 404"
 code="$(kubectl run "verify-curl-$RANDOM" -n app --rm -i --restart=Never --quiet \
   --image=curlimages/curl --overrides='{"spec":{"nodeSelector":{"pool":"workload"}}}' -- \
   curl -s -o /dev/null -w '%{http_code}' http://traefik.traefik.svc/api/healthz 2>/dev/null)"
+# `kubectl run -i` can print the output twice when attach races the log stream ("404404").
+code="$(grep -oE '[0-9]{3}' <<<"$code" | tail -1)"
 [[ "$code" == "404" ]] && pass "Traefik returned 404" || fail "Traefik returned '$code'"
 
 echo "7. GitHub identity cannot write outside namespace app"
