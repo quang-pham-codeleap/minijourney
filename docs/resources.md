@@ -12,16 +12,17 @@ Read it alongside [architecture.html](architecture.html) (the picture) and [k8s-
 ## Contents
 
 1. [The four layers](#the-four-layers)
-2. [Terraform vocabulary](#terraform-vocabulary)
-3. [Bootstrap: before Terraform](#part-1-bootstrap-before-terraform)
-4. [Network and edge](#part-2-network-and-edge)
-5. [Resources AKS creates by itself](#part-3-resources-aks-creates-by-itself)
-6. [Compute: AKS and the registry](#part-4-compute-aks-and-the-registry)
-7. [Identities and federated credentials](#part-5-identities-and-federated-credentials)
-8. [Role assignments](#part-6-role-assignments)
-9. [Secrets](#part-7-secrets)
-10. [Inside the cluster: `infra/cluster`](#part-8-inside-the-cluster-infracluster)
-11. [What it costs](#what-it-costs)
+2. [How the resources work together](#how-the-resources-work-together)
+3. [Terraform vocabulary](#terraform-vocabulary)
+4. [Bootstrap: before Terraform](#part-1-bootstrap-before-terraform)
+5. [Network and edge](#part-2-network-and-edge)
+6. [Resources AKS creates by itself](#part-3-resources-aks-creates-by-itself)
+7. [Compute: AKS and the registry](#part-4-compute-aks-and-the-registry)
+8. [Identities and federated credentials](#part-5-identities-and-federated-credentials)
+9. [Role assignments](#part-6-role-assignments)
+10. [Secrets](#part-7-secrets)
+11. [Inside the cluster: `infra/cluster`](#part-8-inside-the-cluster-infracluster)
+12. [What it costs](#what-it-costs)
 
 ---
 
@@ -37,6 +38,110 @@ The setup is built in four layers. Each one needs the one before it.
 | 4 | `deploy/helm/app` | Helm (CI) | The app: Deployments, Services, HTTPRoute, SecretProviderClass |
 
 Layers 1–3 change rarely and are owned by "the platform". Layer 4 changes on every push and is owned by "the app". This is a common way to separate core infrastructure from service deployments.
+
+## How the resources work together
+
+The sections below describe each resource on its own. These three sequence diagrams show them working together. Each participant has its own section further down.
+
+### A request: browser to Pod
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Browser
+    participant FD as Front Door endpoint
+    participant WAF as WAF policy
+    participant LB as Load balancer and NSG
+    participant T as Traefik Gateway
+    participant S as Service app-server
+    participant P as Pod app-server
+
+    U->>FD: GET https://minij-dev-….azurefd.net/api/hello
+    Note over FD: TLS ends here
+    FD->>WAF: check the rate limit for this client IP
+    WAF-->>FD: allow, under 300 requests per minute
+    FD->>LB: HTTP :80 to minij-gw-dev…, adds header X-Azure-FDID
+    Note over LB: NSG admits only AzureFrontDoor.Backend
+    LB->>T: forward to the node running Traefik
+    Note over T: HTTPRoute app matches path /api and X-Azure-FDID
+    T->>S: route to ClusterIP port 80
+    S->>P: forward to a ready Pod on port 8080
+    P-->>T: 200 JSON with message and version
+    T-->>FD: 200
+    FD-->>U: 200 over HTTPS
+```
+
+A request for any other path takes the same route but matches the `/` rule, which sends it to Service `app-client` and the nginx Pod. A request that arrives without the right `X-Azure-FDID` header gets a 404 from Traefik.
+
+### Pod start: how the server gets its secret
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as AKS API server
+    participant K as kubelet on a workload node
+    participant CSI as Secrets Store CSI driver
+    participant E as Entra ID
+    participant KV as Key Vault
+    participant ACR as Container registry
+    participant P as Server container
+
+    API->>K: Pod app-server scheduled on this node
+    K->>API: TokenRequest for ServiceAccount app/server
+    API-->>K: token signed with the cluster's OIDC issuer key
+    K->>CSI: mount volume for SecretProviderClass app-kv, with the token
+    CSI->>E: exchange the token for id-minij-server-dev
+    Note over E: federated credential checks issuer, subject system:serviceaccount:app:server and audience
+    E-->>CSI: Entra access token
+    CSI->>KV: GET demo-secret
+    Note over KV: allowed by role Key Vault Secrets User
+    KV-->>CSI: secret value
+    CSI-->>K: file /mnt/secrets-store/demo-secret
+    K->>ACR: pull minijourney/server:SHA as the kubelet identity
+    Note over ACR: allowed by role AcrPull
+    ACR-->>K: image layers
+    K->>P: start as UID 65532, read-only root filesystem
+    K->>P: readiness probe GET /api/healthz
+    P-->>K: 200, the Service starts sending traffic
+```
+
+The kubelet mounts volumes before it starts containers. So if the secret can't be read, the Pod stays in `ContainerCreating` with a `FailedMount` event, and the app never starts with a missing secret.
+
+### A deploy: push to main
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as You
+    participant GH as GitHub Actions
+    participant E as Entra ID
+    participant ACR as Container registry
+    participant API as AKS API server
+    participant C as Deployment controller and scheduler
+    participant K as kubelet
+    participant FD as Front Door
+
+    Dev->>GH: git push to main
+    GH->>E: GitHub OIDC token for this repo, environment dev
+    Note over E: federated credential on id-minij-github-dev
+    E-->>GH: Azure token for id-minij-github-dev
+    GH->>ACR: push images server and client tagged with the commit SHA
+    Note over ACR: allowed by role AcrPush
+    GH->>API: helm upgrade --install app into namespace app
+    Note over API: Azure RBAC Writer on namespace app, plus Kubernetes RBAC for HTTPRoute and SecretProviderClass
+    API->>C: Deployments now point at the new image tag
+    C->>K: new ReplicaSet, new Pods placed on workload nodes
+    K->>ACR: pull the new images
+    K-->>API: new Pods Ready, old Pods stopped
+    API-->>GH: helm --wait sees the rollout finish
+    Note over GH,API: if not Ready within 5 minutes, --atomic rolls back to the previous revision
+    GH->>FD: smoke test GET /api/hello
+    FD-->>GH: 200 with version equal to the commit SHA
+```
+
+The manual first deploy (`deploy/deploy-local.sh`) runs the same `helm upgrade`. It builds the images in ACR with `az acr build` instead of on the GitHub runner, and logs in with your Azure CLI session instead of OIDC.
+
+---
 
 ## Terraform vocabulary
 

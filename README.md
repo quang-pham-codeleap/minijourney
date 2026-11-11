@@ -26,7 +26,7 @@ See [PLAN.md](PLAN.md) for the design, the guardrails and the acceptance criteri
 | `client/` | Vite + React SPA, served by unprivileged nginx on `:8080` |
 | `deploy/helm/app/` | One chart for both workloads, the SecretProviderClass and the HTTPRoute |
 | `deploy/deploy-local.sh` | Manual deploy from a laptop (images built with `az acr build`, no Docker needed) |
-| `.github/workflows/deploy.yaml` | On a push to `main`: build, push, helm deploy, smoke test |
+| `.github/workflows/deploy.yaml` | On a push to `main` that touches `server/`, `client/`, `deploy/helm/` or the workflow: build, push, helm deploy, smoke test |
 
 ### Infra layout
 
@@ -101,7 +101,7 @@ The deploy identity's federated credential trusts `repo:quang-pham-codeleap/mini
 
 | Task | Command |
 |---|---|
-| Deploy | push to `main` (or run the workflow manually) |
+| Deploy | push a change under `server/`, `client/` or `deploy/helm/` to `main`, or run the workflow manually (`gh workflow run deploy`). Docs and `infra/` changes don't deploy |
 | Deploy from laptop | `deploy/deploy-local.sh [tag]` |
 | Rollback | `helm rollback app -n app` or re-run the workflow on an older commit |
 | Logs | `kubectl -n app logs deploy/app-server -f` |
