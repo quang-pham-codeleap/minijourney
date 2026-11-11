@@ -19,12 +19,14 @@ resource "azurerm_cdn_frontdoor_firewall_policy" "main" {
     rate_limit_threshold           = var.waf_rate_limit_per_minute
     action                         = "Block"
 
-    # Matches every request; the rate limit is evaluated per client IP.
+    # Matches every request: no client is in 255.255.255.255/32, so the negated match is always
+    # true. (A ".*" regex is rejected because it matches the empty string.) The rate limit is
+    # evaluated per client IP.
     match_condition {
-      match_variable     = "RequestUri"
-      operator           = "RegEx"
-      negation_condition = false
-      match_values       = [".*"]
+      match_variable     = "RemoteAddr"
+      operator           = "IPMatch"
+      negation_condition = true
+      match_values       = ["255.255.255.255/32"]
     }
   }
 }
