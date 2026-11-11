@@ -17,5 +17,6 @@ COPY --from=build /src/package.json ./
 COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/dist ./dist
 EXPOSE 8080
-USER nonroot
+# Numeric, not "nonroot": with runAsNonRoot the kubelet can only verify a numeric UID.
+USER 65532:65532
 CMD ["dist/server.js"]
