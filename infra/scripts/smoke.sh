@@ -46,7 +46,10 @@ code="$(kubectl run "verify-curl-$RANDOM" -n app --rm -i --restart=Never --quiet
 [[ "$code" == "404" ]] && pass "Traefik returned 404" || fail "Traefik returned '$code'"
 
 echo "7. GitHub identity cannot write outside namespace app"
+# AKS appends "- Azure does not have opinion for this non AAD user" for impersonated users,
+# so compare only the first word. (Impersonation without an oid checks Kubernetes RBAC only.)
 ans="$(kubectl auth can-i create deployments -n default --as="$github_oid" 2>/dev/null)"
+ans="${ans%% *}"
 [[ "$ans" == "no" ]] && pass "can-i create deployments -n default: no" || fail "can-i -n default: $ans"
 ans="$(kubectl auth can-i create httproutes.gateway.networking.k8s.io -n app --as="$github_oid" 2>/dev/null)"
 [[ "$ans" == "yes" ]] && pass "can-i create httproutes -n app: yes" || fail "can-i httproutes -n app: $ans"
