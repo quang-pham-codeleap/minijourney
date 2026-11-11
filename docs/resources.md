@@ -626,7 +626,7 @@ This root installs the shared platform that the app chart relies on. It uses the
 
 **In minijourney.** `infra/cluster/kubernetes_gateway_api.tf`. A `data "http"` source downloads `standard-install.yaml` for v1.6.1 (`gateway_api_version`). Every manifest in it becomes one `kubernetes_manifest` resource. The bundle also contains an upstream ValidatingAdmissionPolicy that guards safe CRD upgrades.
 
-**Good to know.** "Standard channel" means only stable (GA) types. Experimental types like `TCPRoute` would need the experimental bundle.
+**Good to know.** "Standard channel" means types and fields the project has declared stable. In v1.6.1 that bundle holds 10 CRDs: `GatewayClass`, `Gateway`, `HTTPRoute`, `GRPCRoute`, `ReferenceGrant`, `BackendTLSPolicy`, `ListenerSet`, `TCPRoute`, `TLSRoute` and `UDPRoute`. minijourney uses only the first three. Fields still in development need the separate experimental bundle.
 
 ### Namespace `traefik`
 
