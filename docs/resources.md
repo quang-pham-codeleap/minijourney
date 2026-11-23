@@ -1,11 +1,14 @@
 # Every resource in minijourney, and why it exists
 
-A learning guide. Each resource has its own section with the same four parts:
+A learning guide. Each resource has its own section with the same parts:
 
+- **Code**: where it is declared, linked to the line, with its Terraform address.
 - **What it is**: the thing itself, in plain words.
 - **Problem it solves**: why the setup would break or be worse without it.
 - **In minijourney**: how it is configured here, and in which file.
 - **Good to know**: gotchas, limits, and links to related resources.
+
+The Terraform address (for example `module.key_vault.azurerm_key_vault.default`) is the name Terraform uses for a resource in plans and state. `terraform state show '<address>'`, run in the root that declares it, prints what Azure actually created. Resources that AKS or the Traefik chart create on their own have no declaration, so their **Code** line points at the setting that makes them appear. Line numbers match the code as of 2026-11-21. If a link lands a few lines off, search the file for the address.
 
 Read it alongside [architecture.html](architecture.html) (the picture) and [k8s-concepts.html](k8s-concepts.html) (the Kubernetes objects the Helm chart creates).
 
@@ -32,10 +35,10 @@ The setup is built in four layers. Each one needs the one before it.
 
 | Order | Layer | Tool | Creates |
 |---|---|---|---|
-| 1 | `infra/bootstrap.sh` | Azure CLI | A home for Terraform's state |
-| 2 | `infra/azure` | Terraform | Everything in Azure: network, Front Door, AKS, registry, vault, identities |
-| 3 | `infra/cluster` | Terraform | The shared platform inside Kubernetes: Gateway API, Traefik, namespace, RBAC |
-| 4 | `deploy/helm/app` | Helm (CI) | The app: Deployments, Services, HTTPRoute, SecretProviderClass |
+| 1 | [`infra/bootstrap.sh`](../infra/bootstrap.sh) | Azure CLI, run once by hand | A home for Terraform's state |
+| 2 | [`infra/azure`](../infra/azure) | Terraform, from your laptop | Everything in Azure: network, Front Door, AKS, registry, vault, identities |
+| 3 | [`infra/cluster`](../infra/cluster) | Terraform, from your laptop | The shared platform inside Kubernetes: Gateway API, Traefik, namespace, RBAC |
+| 4 | [`deploy/helm/app`](../deploy/helm/app) | Helm (CI) | The app: Deployments, Services, HTTPRoute, SecretProviderClass |
 
 Layers 1–3 change rarely and are owned by "the platform". Layer 4 changes on every push and is owned by "the app". This is a common way to separate core infrastructure from service deployments.
 
@@ -51,7 +54,7 @@ sequenceDiagram
     actor U as Browser
     participant FD as Front Door endpoint
     participant WAF as WAF policy
-    participant LB as Load balancer and NSG
+    participant LB as Load balancer kubernetes
     participant T as Traefik Gateway
     participant S as Service app-server
     participant P as Pod app-server
@@ -61,17 +64,19 @@ sequenceDiagram
     FD->>WAF: check the rate limit for this client IP
     WAF-->>FD: allow, under 300 requests per minute
     FD->>LB: HTTP :80 to minij-gw-dev…, adds header X-Azure-FDID
-    Note over LB: NSG admits only AzureFrontDoor.Backend
-    LB->>T: forward to the node running Traefik
+    LB->>T: to a node on :80, then Service traefik to listener web :8000
+    Note over LB,T: the NSG on the node NICs admits only AzureFrontDoor.Backend on :80
     Note over T: HTTPRoute app matches path /api and X-Azure-FDID
-    T->>S: route to ClusterIP port 80
-    S->>P: forward to a ready Pod on port 8080
+    Note over T,S: Traefik reads the ready endpoints of Service app-server
+    T->>P: forward straight to a Pod IP on port 8080
     P-->>T: 200 JSON with message and version
     T-->>FD: 200
     FD-->>U: 200 over HTTPS
 ```
 
-A request for any other path takes the same route but matches the `/` rule, which sends it to Service `app-client` and the nginx Pod. A request that arrives without the right `X-Azure-FDID` header gets a 404 from Traefik.
+A request for any other path takes the same route but matches the `/` rule, which sends it to a Pod behind Service `app-client` (nginx). A request that arrives without the right `X-Azure-FDID` header gets a 404 from Traefik.
+
+Traefik uses the Services only to find Pods: it load-balances across their endpoint IPs itself, so the packet never goes through the ClusterIP. Pod IPs come from the overlay range `10.244.0.0/16`, outside the VNet (see [Azure CNI overlay with Cilium](#feature-azure-cni-overlay-with-cilium)).
 
 ### Pod start: how the server gets its secret
 
@@ -121,7 +126,8 @@ sequenceDiagram
     participant K as kubelet
     participant FD as Front Door
 
-    Dev->>GH: git push to main
+    Dev->>GH: git push to main, touching server/, client/ or deploy/helm/
+    Note over GH: job deploy runs in environment dev, names and ids come from GitHub variables
     GH->>E: GitHub OIDC token for this repo, environment dev
     Note over E: federated credential on id-minij-github-dev
     E-->>GH: Azure token for id-minij-github-dev
@@ -139,7 +145,9 @@ sequenceDiagram
     FD-->>GH: 200 with version equal to the commit SHA
 ```
 
-The manual first deploy (`deploy/deploy-local.sh`) runs the same `helm upgrade`. It builds the images in ACR with `az acr build` instead of on the GitHub runner, and logs in with your Azure CLI session instead of OIDC.
+CI never runs Terraform. `id-minij-github-dev` trusts only the `dev` environment, and may only push images and write in namespace `app`. Infrastructure changes are applied from a laptop, as the person applying them.
+
+`deploy/deploy-local.sh` runs the same `helm upgrade` from a laptop. It builds the images in ACR with `az acr build` instead of on the GitHub runner, and logs in with your Azure CLI session instead of OIDC.
 
 ---
 
@@ -148,13 +156,13 @@ The manual first deploy (`deploy/deploy-local.sh`) runs the same `helm upgrade`.
 | Term | Meaning here |
 |---|---|
 | Resource | Something Terraform creates and owns, e.g. `azurerm_key_vault`. Destroying the root deletes it. |
-| Data source | Something Terraform only *reads*, e.g. `data.azurerm_client_config.current` (who is running Terraform) or `data.http.gateway_api_crds` (a download). |
+| Data source | Something Terraform only *reads*, e.g. [`data.azurerm_client_config.current`](../infra/azure/provider_azurerm.tf#L19) (who is running Terraform) or [`data.http.gateway_api_crds`](../infra/cluster/kubernetes_gateway_api.tf#L4) (a download). |
 | Root module | A folder you run `terraform apply` in. There are two: `infra/azure` and `infra/cluster`. |
 | State | A JSON file mapping each resource in code to the real object in Azure. Without it Terraform would try to create everything again. |
-| Backend | Where a root keeps its state. Both use `azurerm` (a blob in Azure Storage), configured from `infra/backends/dev.json`. |
+| Backend | Where a root keeps its state. Both use `azurerm` (a blob in Azure Storage), configured from [`infra/backends/dev.json`](../infra/backends/dev.json) plus the `backend` block in each root's `main.tf` ([`infra/azure/main.tf:22`](../infra/azure/main.tf#L22), [`infra/cluster/main.tf:27`](../infra/cluster/main.tf#L27)). |
 | Provider | A plugin that talks to one API: `azurerm`, `kubernetes`, `helm`, `random`, `time`, `http`. |
-| Module | A reusable folder of resources. `infra/modules/atoms/key-vault` and `infra/modules/atoms/workload-identity` are called from `infra/azure`. |
-| Remote state | `infra/cluster` reads the outputs of `infra/azure` (`infra/cluster/data_azure.tf`), so names like namespace `app` are defined in one place. |
+| Module | A reusable folder of resources. [`infra/modules/atoms/key-vault`](../infra/modules/atoms/key-vault) and [`infra/modules/atoms/workload-identity`](../infra/modules/atoms/workload-identity) are called from `infra/azure`. |
+| Remote state | `infra/cluster` reads the outputs of `infra/azure` ([`infra/cluster/data_azure.tf:9`](../infra/cluster/data_azure.tf#L9)), so names like namespace `app` are defined in one place. |
 | Plan / apply | A plan lists the changes. Applying a *saved* plan (`-out=azure.tfplan`) makes exactly those changes and nothing else. |
 | Why two roots? | The `kubernetes` and `helm` providers connect to the cluster while planning. The cluster doesn't exist until `infra/azure` has been applied, so they can't share a root. |
 
@@ -162,9 +170,13 @@ The manual first deploy (`deploy/deploy-local.sh`) runs the same `helm upgrade`.
 
 ## Part 1. Bootstrap: before Terraform
 
-Terraform stores what it created in a **state file**. That file needs a home before the first `terraform init`, so `infra/bootstrap.sh` creates it with the Azure CLI. The script is idempotent: running it twice changes nothing.
+Terraform stores what it created in a **state file**. That file needs a home before the first `terraform init`, so `infra/bootstrap.sh` creates it with the Azure CLI, in `rg-minij-tfstate`. The script is idempotent: running it twice changes nothing.
+
+`infra/scripts/destroy.sh` deletes everything in `rg-minij-dev` but keeps this part, so the stack can be rebuilt with two `terraform apply` runs.
 
 ### Resource provider registration `Microsoft.Cdn`
+
+**Code.** [`infra/bootstrap.sh:40`](../infra/bootstrap.sh#L40), `az provider register`. Not in Terraform.
 
 **What it is.** Azure services are grouped into *resource providers* (`Microsoft.Compute`, `Microsoft.Storage`, `Microsoft.Cdn`, ...). A subscription must register a provider before it can create resources of that kind.
 
@@ -176,6 +188,8 @@ Terraform stores what it created in a **state file**. That file needs a home bef
 
 ### Resource group `rg-minij-tfstate`
 
+**Code.** [`infra/bootstrap.sh:47`](../infra/bootstrap.sh#L47), `az group create`. The name comes from [`infra/backends/dev.json:3`](../infra/backends/dev.json#L3). Not in Terraform.
+
 **What it is.** A resource group is a folder for Azure resources. Everything in Azure lives in exactly one group, and deleting the group deletes everything in it.
 
 **Problem it solves.** The state must outlive the infrastructure it describes. Keeping it in its own group means `terraform destroy` on the app can never delete its own state.
@@ -185,6 +199,8 @@ Terraform stores what it created in a **state file**. That file needs a home bef
 **Good to know.** The teardown section of the README deletes this group last and by hand, after both Terraform roots are destroyed.
 
 ### Storage account `stminijtfstate`
+
+**Code.** [`infra/bootstrap.sh:55`](../infra/bootstrap.sh#L55) creates it with the security settings, [`infra/bootstrap.sh:67`](../infra/bootstrap.sh#L67) turns on versioning. The name comes from [`infra/backends/dev.json:4`](../infra/backends/dev.json#L4). Not in Terraform.
 
 **What it is.** Azure Storage: a service for blobs (files), queues, tables and file shares. A storage account is one named instance of it.
 
@@ -200,6 +216,8 @@ Terraform stores what it created in a **state file**. That file needs a home bef
 
 ### Blob container `tfstate`
 
+**Code.** [`infra/bootstrap.sh:86`](../infra/bootstrap.sh#L86). The blob names are the backend `key` in [`infra/azure/main.tf:23`](../infra/azure/main.tf#L23) and [`infra/cluster/main.tf:28`](../infra/cluster/main.tf#L28).
+
 **What it is.** A container is a folder inside a storage account that holds blobs.
 
 **Problem it solves.** Gives both Terraform roots one place for their state files.
@@ -209,6 +227,8 @@ Terraform stores what it created in a **state file**. That file needs a home bef
 **Good to know.** Terraform takes a **blob lease** on the state file during a plan or apply. That is the state lock: a second run waits or fails with "state blob is already locked" instead of corrupting the file. If a run crashes, the lease expires on its own or can be broken with `terraform force-unlock`.
 
 ### Role assignment: Storage Blob Data Contributor (you)
+
+**Code.** [`infra/bootstrap.sh:76`](../infra/bootstrap.sh#L76), `az role assignment create`. Not in Terraform.
 
 **What it is.** Permission for your user to read and write blobs in `stminijtfstate`.
 
@@ -226,6 +246,8 @@ These resources get a request from a browser to the cluster's front door, and st
 
 ### Resource group `rg-minij-dev`
 
+**Code.** `azurerm_resource_group.main` in [`infra/azure/azure_resource_group.tf:1`](../infra/azure/azure_resource_group.tf#L1). The delete guard is in [`infra/azure/provider_azurerm.tf:13`](../infra/azure/provider_azurerm.tf#L13).
+
 **What it is.** The folder for every app resource in the `dev` environment.
 
 **Problem it solves.** One place to see, tag, bill and delete the whole environment.
@@ -235,6 +257,8 @@ These resources get a request from a browser to the cluster's front door, and st
 **Good to know.** AKS creates a *second* group for its machines (see [Part 3](#part-3-resources-aks-creates-by-itself)). Cost reports should look at both.
 
 ### Virtual network `vnet-minij-dev`
+
+**Code.** `azurerm_virtual_network.main` in [`infra/azure/azure_network.tf:1`](../infra/azure/azure_network.tf#L1).
 
 **What it is.** A private network in Azure, like a home LAN in the cloud. Resources inside it talk over private IPs.
 
@@ -246,6 +270,8 @@ These resources get a request from a browser to the cluster's front door, and st
 
 ### Subnet `snet-aks`
 
+**Code.** `azurerm_subnet.aks` in [`infra/azure/azure_network.tf:11`](../infra/azure/azure_network.tf#L11). The node pools join it at [`infra/azure/azure_aks.tf:44`](../infra/azure/azure_aks.tf#L44) and [`infra/azure/azure_aks.tf:81`](../infra/azure/azure_aks.tf#L81).
+
 **What it is.** A slice of the VNet. Every NIC (network card) attaches to exactly one subnet.
 
 **Problem it solves.** Gives the AKS nodes their private IPs, and a place where network rules can apply.
@@ -255,6 +281,8 @@ These resources get a request from a browser to the cluster's front door, and st
 **Good to know.** Only **nodes** take addresses here. Because the cluster uses Azure CNI **overlay**, Pods get addresses from a separate range (`10.244.0.0/16`) that never touches the VNet, and Services use `10.51.0.0/16`. Without overlay, every Pod would consume a subnet IP and a /22 would fill up fast.
 
 ### Public IP `pip-minij-gateway-dev`
+
+**Code.** `azurerm_public_ip.gateway` in [`infra/azure/azure_network.tf:20`](../infra/azure/azure_network.tf#L20). Traefik's Service adopts it with the annotations at [`infra/cluster/kubernetes_traefik.tf:39`](../infra/cluster/kubernetes_traefik.tf#L39).
 
 **What it is.** A public IPv4 address you own as a resource, with an optional DNS name.
 
@@ -269,6 +297,8 @@ These resources get a request from a browser to the cluster's front door, and st
 
 ### Front Door profile `afd-minij-dev`
 
+**Code.** `azurerm_cdn_frontdoor_profile.main` in [`infra/azure/azure_front_door.tf:1`](../infra/azure/azure_front_door.tf#L1). Its `resource_guid` becomes output `frontdoor_id` ([`infra/azure/outputs.tf:65`](../infra/azure/outputs.tf#L65)), which the HTTPRoute matches at [`deploy/helm/app/templates/httproute.yaml:20`](../deploy/helm/app/templates/httproute.yaml#L20).
+
 **What it is.** Azure Front Door is Microsoft's global edge network: points of presence close to users that accept HTTPS, apply rules, optionally cache, and forward to your backend. A profile is the top-level container for one Front Door setup.
 
 **Problem it solves.**
@@ -282,6 +312,8 @@ These resources get a request from a browser to the cluster's front door, and st
 
 ### Front Door endpoint `minij-dev`
 
+**Code.** `azurerm_cdn_frontdoor_endpoint.main` in [`infra/azure/azure_front_door.tf:8`](../infra/azure/azure_front_door.tf#L8). Output `frontdoor_endpoint_hostname` at [`infra/azure/outputs.tf:69`](../infra/azure/outputs.tf#L69).
+
 **What it is.** A public hostname under `azurefd.net` that belongs to the profile.
 
 **Problem it solves.** Gives users a URL. Routes and the WAF attach to it.
@@ -291,6 +323,8 @@ These resources get a request from a browser to the cluster's front door, and st
 **Good to know.** A custom domain (e.g. `app.example.com`) would be a separate `azurerm_cdn_frontdoor_custom_domain` resource. The HTTPRoute matches any host, so adding one needs no chart change.
 
 ### Front Door origin group `og-gateway`
+
+**Code.** `azurerm_cdn_frontdoor_origin_group.gateway` in [`infra/azure/azure_front_door.tf:16`](../infra/azure/azure_front_door.tf#L16).
 
 **What it is.** A pool of backends ("origins") plus how to balance across them and how to check their health.
 
@@ -302,6 +336,8 @@ These resources get a request from a browser to the cluster's front door, and st
 
 ### Front Door origin `gateway`
 
+**Code.** `azurerm_cdn_frontdoor_origin.gateway` in [`infra/azure/azure_front_door.tf:24`](../infra/azure/azure_front_door.tf#L24).
+
 **What it is.** One backend address inside an origin group.
 
 **Problem it solves.** Tells Front Door where the cluster actually is.
@@ -311,6 +347,8 @@ These resources get a request from a browser to the cluster's front door, and st
 **Good to know.** `https_port = 443` and `certificate_name_check_enabled` are set but unused, because the route forwards over HTTP only.
 
 ### Front Door route `default`
+
+**Code.** `azurerm_cdn_frontdoor_route.default` in [`infra/azure/azure_front_door.tf:38`](../infra/azure/azure_front_door.tf#L38).
 
 **What it is.** A rule that says: requests for these paths on this endpoint go to that origin group, with these protocol and caching settings.
 
@@ -326,6 +364,8 @@ These resources get a request from a browser to the cluster's front door, and st
 
 ### Front Door WAF policy `wafminijdev`
 
+**Code.** `azurerm_cdn_frontdoor_firewall_policy.main[0]` in [`infra/azure/azure_front_door_waf.tf:3`](../infra/azure/azure_front_door_waf.tf#L3). The threshold is `waf_rate_limit_per_minute` in [`infra/azure/variables.tf:95`](../infra/azure/variables.tf#L95).
+
 **What it is.** A web application firewall policy: rules evaluated on every request at the edge, before it reaches your origin.
 
 **Problem it solves.** Stops a single client from flooding the app.
@@ -338,6 +378,8 @@ These resources get a request from a browser to the cluster's front door, and st
 **Good to know.** The Standard tier allows custom rules only. Managed rule sets (OWASP, bot protection) need Premium. Toggle the whole policy with `waf_enabled`.
 
 ### Front Door security policy `waf-default`
+
+**Code.** `azurerm_cdn_frontdoor_security_policy.main[0]` in [`infra/azure/azure_front_door_waf.tf:34`](../infra/azure/azure_front_door_waf.tf#L34). The switch is `waf_enabled` in [`infra/azure/variables.tf:89`](../infra/azure/variables.tf#L89).
 
 **What it is.** The link that attaches a WAF policy to one or more endpoints or domains.
 
@@ -355,6 +397,8 @@ When AKS starts, it creates and manages a **node resource group** named `MC_rg-m
 
 ### Node resource group `MC_rg-minij-dev_aks-minij-dev_westeurope`
 
+**Code.** Not declared. AKS creates it with the cluster ([`infra/azure/azure_aks.tf:1`](../infra/azure/azure_aks.tf#L1)). The cluster doesn't set `node_resource_group`, so AKS picks its default name.
+
 **What it is.** A resource group owned by AKS.
 
 **Problem it solves.** Keeps the machine-level plumbing (VMs, disks, load balancer) separate from the resources you manage.
@@ -364,6 +408,8 @@ When AKS starts, it creates and manages a **node resource group** named `MC_rg-m
 **Good to know.** Costs for the nodes show up here, not in `rg-minij-dev`. Look at both when checking the bill.
 
 ### Virtual machine scale sets `aks-system-*-vmss`, `aks-workload-*-vmss`
+
+**Code.** Not declared. AKS creates one per node pool: `default_node_pool` at [`infra/azure/azure_aks.tf:39`](../infra/azure/azure_aks.tf#L39) (system) and `azurerm_kubernetes_cluster_node_pool.workload` at [`infra/azure/azure_aks.tf:76`](../infra/azure/azure_aks.tf#L76).
 
 **What it is.** A VM scale set is a group of identical VMs that can grow or shrink. Each AKS node pool is one scale set; each VM is one Kubernetes node.
 
@@ -375,6 +421,8 @@ When AKS starts, it creates and manages a **node resource group** named `MC_rg-m
 
 ### OS disks
 
+**Code.** Not declared. AKS creates one per node, sized for `system_vm_size` ([`infra/azure/variables.tf:66`](../infra/azure/variables.tf#L66)) and `workload_vm_size` ([`infra/azure/variables.tf:72`](../infra/azure/variables.tf#L72)).
+
 **What it is.** A managed disk per node that holds the operating system and the container images it has pulled.
 
 **Problem it solves.** Nodes need somewhere to boot from and cache images.
@@ -384,6 +432,8 @@ When AKS starts, it creates and manages a **node resource group** named `MC_rg-m
 **Good to know.** Disks keep billing while the cluster is stopped.
 
 ### Load balancer `kubernetes`
+
+**Code.** Not declared. AKS creates it because of `load_balancer_sku` and `outbound_type` at [`infra/azure/azure_aks.tf:33`](../infra/azure/azure_aks.tf#L33). The inbound rules come from Traefik's `type = "LoadBalancer"` Service at [`infra/cluster/kubernetes_traefik.tf:36`](../infra/cluster/kubernetes_traefik.tf#L36).
 
 **What it is.** An Azure Standard load balancer: a layer-4 (TCP/UDP) device that spreads connections across VMs.
 
@@ -397,15 +447,21 @@ When AKS starts, it creates and manages a **node resource group** named `MC_rg-m
 
 ### Network security group `aks-agentpool-*-nsg`
 
+**Code.** Not declared. AKS creates and manages it. The Front Door-only rule comes from the annotation at [`infra/cluster/kubernetes_traefik.tf:42`](../infra/cluster/kubernetes_traefik.tf#L42).
+
 **What it is.** An NSG is a stateful firewall: an ordered list of allow and deny rules by source, destination, port and protocol.
 
 **Problem it solves.** Without it, anyone on the internet could call the gateway IP directly and skip Front Door and its WAF.
 
-**In minijourney.** AKS manages the rules. The annotation `service.beta.kubernetes.io/azure-allowed-service-tags: AzureFrontDoor.Backend` on Traefik's Service replaces the default "allow Internet" rule with "allow only Front Door's backend IP ranges" on port 80.
+**In minijourney.** AKS manages the rules. The annotation `service.beta.kubernetes.io/azure-allowed-service-tags: AzureFrontDoor.Backend` on Traefik's Service replaces the default "allow Internet" rule with "allow only Front Door's backend IP ranges" on port 80. AKS names the rule `k8s-azure-lb_allow_IPv4_<hash>` (priority 500), with the gateway IP as its destination.
+
+The NSG is attached to the **network cards of the nodes** in both scale sets. It is not on `snet-aks` and not on the load balancer: an Azure load balancer has no NSG of its own, so the filtering happens when a packet reaches a node.
 
 **Good to know.** This is the first of two locks. The second is the HTTPRoute's `X-Azure-FDID` match, which rejects other customers' Front Doors (they come from the same IP ranges). If Front Door returns 502/504, check this NSG first.
 
 ### Outbound public IP
+
+**Code.** Not declared. AKS creates it because of `outbound_type = "loadBalancer"` at [`infra/azure/azure_aks.tf:34`](../infra/azure/azure_aks.tf#L34).
 
 **What it is.** A second public IP on the load balancer, used as the source address for traffic **leaving** the cluster.
 
@@ -417,6 +473,8 @@ When AKS starts, it creates and manages a **node resource group** named `MC_rg-m
 
 ### Kubelet identity `aks-minij-dev-agentpool`
 
+**Code.** Not declared. AKS creates it. Terraform reads it as `azurerm_kubernetes_cluster.main.kubelet_identity[0]` at [`infra/azure/azure_aks.tf:107`](../infra/azure/azure_aks.tf#L107) to grant AcrPull.
+
 **What it is.** A user-assigned managed identity that AKS creates for the **kubelet**, the agent on every node.
 
 **Problem it solves.** The kubelet pulls images from ACR. It needs an identity to authenticate as, instead of a registry password.
@@ -425,6 +483,18 @@ When AKS starts, it creates and manages a **node resource group** named `MC_rg-m
 
 **Good to know.** This identity belongs to the *node*, not to Pods. App Pods never use it; they use workload identity (see [Part 5](#part-5-identities-and-federated-credentials)).
 
+### Key Vault add-on identity `azurekeyvaultsecretsprovider-aks-minij-dev`
+
+**Code.** Not declared. AKS creates it because the Key Vault secrets provider add-on is on: `key_vault_secrets_provider` at [`infra/azure/azure_aks.tf:21`](../infra/azure/azure_aks.tf#L21).
+
+**What it is.** A user-assigned managed identity that AKS creates for the Secrets Store CSI driver add-on and attaches to the node scale sets.
+
+**Problem it solves.** It lets the CSI driver read Key Vault as the *node* when a SecretProviderClass sets `useVMManagedIdentity: "true"`. That's the simpler, older way to give the driver access.
+
+**In minijourney.** Created by AKS in the `MC_` group and **unused**. It has no role assignments. The SecretProviderClass uses workload identity instead (`clientID` of `id-minij-server-dev`, [`deploy/helm/app/templates/secretproviderclass.yaml:12`](../deploy/helm/app/templates/secretproviderclass.yaml#L12)).
+
+**Good to know.** Don't grant it access to the vault. It belongs to the nodes, so any SecretProviderClass in any namespace could then read the vault. Workload identity limits access to one ServiceAccount.
+
 ---
 
 ## Part 4. Compute: AKS and the registry
@@ -432,6 +502,8 @@ When AKS starts, it creates and manages a **node resource group** named `MC_rg-m
 Files: `infra/azure/azure_aks.tf`, `infra/azure/azure_container_registry.tf`.
 
 ### AKS cluster `aks-minij-dev`
+
+**Code.** `azurerm_kubernetes_cluster.main` in [`infra/azure/azure_aks.tf:1`](../infra/azure/azure_aks.tf#L1). The settings below: `sku_tier` [`line 7`](../infra/azure/azure_aks.tf#L7), Entra-only login [`line 14`](../infra/azure/azure_aks.tf#L14) and [`line 16`](../infra/azure/azure_aks.tf#L16), node provisioning [`line 55`](../infra/azure/azure_aks.tf#L55), identity [`line 59`](../infra/azure/azure_aks.tf#L59), ignored version [`line 67`](../infra/azure/azure_aks.tf#L67).
 
 **What it is.** Azure Kubernetes Service: managed Kubernetes. Azure runs the control plane (API server, etcd, scheduler, controllers); you run and pay for the worker nodes.
 
@@ -449,6 +521,8 @@ The cluster also turns on several features. Each is a separate concept:
 
 #### Feature: OIDC issuer
 
+**Code.** `oidc_issuer_enabled` at [`infra/azure/azure_aks.tf:12`](../infra/azure/azure_aks.tf#L12). The issuer URL is used at [`infra/azure/integration_server.tf:14`](../infra/azure/integration_server.tf#L14).
+
 **What it is.** A public URL where the cluster publishes the public keys that sign its ServiceAccount tokens (`oidc_issuer_enabled = true`).
 
 **Problem it solves.** Lets something *outside* the cluster, here Entra ID, check that a token really came from this cluster.
@@ -456,6 +530,8 @@ The cluster also turns on several features. Each is a separate concept:
 **Good to know.** Workload identity doesn't work without it. The URL is an output of the cluster resource and is used as the `issuer` of the server's federated credential.
 
 #### Feature: workload identity
+
+**Code.** `workload_identity_enabled` at [`infra/azure/azure_aks.tf:13`](../infra/azure/azure_aks.tf#L13). The Pod label is at [`deploy/helm/app/templates/server-deployment.yaml:20`](../deploy/helm/app/templates/server-deployment.yaml#L20).
 
 **What it is.** An AKS feature (`workload_identity_enabled = true`) that installs a mutating webhook. For Pods labelled `azure.workload.identity/use: "true"`, it injects environment variables and a projected token file.
 
@@ -465,6 +541,8 @@ The cluster also turns on several features. Each is a separate concept:
 
 #### Feature: Key Vault secrets provider
 
+**Code.** `key_vault_secrets_provider` at [`infra/azure/azure_aks.tf:21`](../infra/azure/azure_aks.tf#L21). The volume that uses it is at [`deploy/helm/app/templates/server-deployment.yaml:59`](../deploy/helm/app/templates/server-deployment.yaml#L59).
+
 **What it is.** The managed add-on version of the Secrets Store CSI driver plus its Azure provider (`key_vault_secrets_provider`).
 
 **Problem it solves.** Mounts Key Vault secrets into Pods as files, so the app reads a file and never calls Key Vault itself.
@@ -472,6 +550,8 @@ The cluster also turns on several features. Each is a separate concept:
 **Good to know.** `secret_rotation_enabled = true` makes the driver re-read secrets periodically (AKS default: every 2 minutes) and update the mounted file.
 
 #### Feature: Azure CNI overlay with Cilium
+
+**Code.** `network_profile` at [`infra/azure/azure_aks.tf:25`](../infra/azure/azure_aks.tf#L25).
 
 **What it is.** The network plugin (`azure`, mode `overlay`) and data plane (`cilium`, eBPF-based).
 
@@ -481,6 +561,8 @@ The cluster also turns on several features. Each is a separate concept:
 
 #### Feature: automatic upgrades
 
+**Code.** Both channels at [`infra/azure/azure_aks.tf:9`](../infra/azure/azure_aks.tf#L9). Surge settings at [`infra/azure/azure_aks.tf:49`](../infra/azure/azure_aks.tf#L49) (system) and [`infra/azure/azure_aks.tf:92`](../infra/azure/azure_aks.tf#L92) (workload).
+
 **What it is.** `automatic_upgrade_channel = "patch"` upgrades Kubernetes patch versions (e.g. 1.33.1 → 1.33.4). `node_os_upgrade_channel = "NodeImage"` rolls out new node OS images.
 
 **Problem it solves.** Security fixes arrive without anyone remembering to upgrade.
@@ -488,6 +570,8 @@ The cluster also turns on several features. Each is a separate concept:
 **Good to know.** Upgrades replace nodes one at a time (`max_surge = 1`): a new node is added, Pods move, the old one is removed. With one replica per app, expect a few seconds of downtime per node.
 
 ### System node pool `system`
+
+**Code.** The `default_node_pool` block of `azurerm_kubernetes_cluster.main`, at [`infra/azure/azure_aks.tf:39`](../infra/azure/azure_aks.tf#L39). Size: `system_vm_size` in [`infra/azure/variables.tf:66`](../infra/azure/variables.tf#L66).
 
 **What it is.** The default node pool, created with the cluster. AKS runs its own add-ons here.
 
@@ -502,6 +586,8 @@ The cluster also turns on several features. Each is a separate concept:
 
 ### Workload node pool `workload`
 
+**Code.** `azurerm_kubernetes_cluster_node_pool.workload` in [`infra/azure/azure_aks.tf:76`](../infra/azure/azure_aks.tf#L76). Size and node counts: [`infra/azure/variables.tf:72`](../infra/azure/variables.tf#L72). Pods pick it with `nodeSelector` in [`deploy/helm/app/values.yaml:44`](../deploy/helm/app/values.yaml#L44) and [`infra/cluster/kubernetes_traefik.tf:46`](../infra/cluster/kubernetes_traefik.tf#L46).
+
 **What it is.** A second pool (`mode = "User"`) for your own Pods.
 
 **Problem it solves.** Gives Traefik and the app somewhere to run, with room to grow.
@@ -514,6 +600,8 @@ The cluster also turns on several features. Each is a separate concept:
 **Good to know.** Peak vCPU = system 2 + workload 2×2 + 2 for an upgrade surge node = 8, within the subscription's 10-vCPU regional limit.
 
 ### Container registry `acrminijdev`
+
+**Code.** `azurerm_container_registry.main` in [`infra/azure/azure_container_registry.tf:3`](../infra/azure/azure_container_registry.tf#L3).
 
 **What it is.** Azure Container Registry: a private Docker/OCI image registry.
 
@@ -536,6 +624,8 @@ Module: `infra/modules/atoms/workload-identity` (identity + one federated creden
 
 ### AKS cluster identity (system-assigned)
 
+**Code.** The `identity` block of `azurerm_kubernetes_cluster.main`, at [`infra/azure/azure_aks.tf:59`](../infra/azure/azure_aks.tf#L59).
+
 **What it is.** An identity created *with* the cluster and deleted with it (`identity { type = "SystemAssigned" }`).
 
 **Problem it solves.** AKS itself needs to call Azure: create the load balancer, attach public IPs, manage the NSG, use the subnet.
@@ -546,6 +636,8 @@ Module: `infra/modules/atoms/workload-identity` (identity + one federated creden
 
 ### Managed identity `id-minij-server-dev`
 
+**Code.** `module.server_identity` in [`infra/azure/integration_server.tf:4`](../infra/azure/integration_server.tf#L4). The module creates it at [`infra/modules/atoms/workload-identity/main.tf:4`](../infra/modules/atoms/workload-identity/main.tf#L4), so its address is `module.server_identity.azurerm_user_assigned_identity.default`. Its client id is used at [`infra/cluster/integration_server.tf:8`](../infra/cluster/integration_server.tf#L8) and [`deploy/helm/app/templates/secretproviderclass.yaml:12`](../deploy/helm/app/templates/secretproviderclass.yaml#L12).
+
 **What it is.** A user-assigned managed identity for the server Pod.
 
 **Problem it solves.** The server (through the CSI driver) needs to read Key Vault. User-assigned means the identity exists independently of any Pod: Pods come and go, the identity and its grants stay.
@@ -555,6 +647,8 @@ Module: `infra/modules/atoms/workload-identity` (identity + one federated creden
 **Good to know.** Grants: [Key Vault Secrets User](#key-vault-secrets-user--server-identity-on-the-vault). Nothing else, so a compromised server Pod can read secrets but change nothing.
 
 ### Federated credential `aks-app-server`
+
+**Code.** Inputs at [`infra/azure/integration_server.tf:12`](../infra/azure/integration_server.tf#L12), resource at [`infra/modules/atoms/workload-identity/main.tf:11`](../infra/modules/atoms/workload-identity/main.tf#L11): `module.server_identity.azurerm_federated_identity_credential.default`. Namespace and ServiceAccount names come from [`infra/azure/local.tf:12`](../infra/azure/local.tf#L12).
 
 **What it is.** A trust rule on `id-minij-server-dev`:
 - issuer = the AKS cluster's OIDC issuer URL
@@ -569,15 +663,19 @@ Module: `infra/modules/atoms/workload-identity` (identity + one federated creden
 
 ### Managed identity `id-minij-github-dev`
 
+**Code.** `module.github_identity` in [`infra/azure/integration_github.tf:12`](../infra/azure/integration_github.tf#L12), created at [`infra/modules/atoms/workload-identity/main.tf:4`](../infra/modules/atoms/workload-identity/main.tf#L4): `module.github_identity.azurerm_user_assigned_identity.default`.
+
 **What it is.** A user-assigned managed identity for GitHub Actions.
 
 **Problem it solves.** CI needs to push images and deploy, with rights limited to exactly that.
 
-**In minijourney.** Grants: [AcrPush](#acrpush--github-identity-on-the-registry), [AKS Cluster User Role](#azure-kubernetes-service-cluster-user-role--github-identity-on-the-cluster), [AKS RBAC Writer on namespace `app`](#azure-kubernetes-service-rbac-writer--github-identity-on-namespace-app), [Reader](#reader--github-identity-on-rg-minij-dev), plus Kubernetes RBAC for two CRDs ([Part 8](#clusterrole-httproute-writer)). Its client id is the GitHub variable `AZURE_CLIENT_ID`.
+**In minijourney.** Grants: [AcrPush](#acrpush--github-identity-on-the-registry), [AKS Cluster User Role](#azure-kubernetes-service-cluster-user-role--github-identity-on-the-cluster), [AKS RBAC Writer on namespace `app`](#azure-kubernetes-service-rbac-writer--github-identity-on-namespace-app), [Reader](#reader--github-identity-on-rg-minij-dev), plus Kubernetes RBAC for two CRDs ([Part 8](#clusterrole-httproute-writer)). The workflow reads its client id from the GitHub environment variable `AZURE_CLIENT_ID`, which [`infra/scripts/set-github-vars.sh`](../infra/scripts/set-github-vars.sh) copies from the Terraform output `github_identity_client_id`, together with every other name the deploy needs.
 
 **Good to know.** Inside Kubernetes, a managed identity appears as a `User` named by its **object id** (`github_identity_principal_id`), which is why the RoleBindings use that value.
 
 ### Federated credential `github-dev`
+
+**Code.** Inputs at [`infra/azure/integration_github.tf:20`](../infra/azure/integration_github.tf#L20), resource at [`infra/modules/atoms/workload-identity/main.tf:11`](../infra/modules/atoms/workload-identity/main.tf#L11): `module.github_identity.azurerm_federated_identity_credential.default`. The subject is picked at [`infra/azure/integration_github.tf:5`](../infra/azure/integration_github.tf#L5) from `github_oidc_subject` in [`infra/azure/vars/dev.tfvars:9`](../infra/azure/vars/dev.tfvars#L9).
 
 **What it is.** A trust rule on `id-minij-github-dev`:
 - issuer = `https://token.actions.githubusercontent.com`
@@ -595,69 +693,77 @@ Module: `infra/modules/atoms/workload-identity` (identity + one federated creden
 
 A role assignment has three parts: **who** (principal), **what** (role) and **where** (scope). The scope can be a subscription, a resource group, one resource, or, for AKS, one Kubernetes namespace. Roles granted at a scope apply to everything below it.
 
+This part lists the grants Terraform makes. The one bootstrap grant (yours on the state) is in Part 1.
+
 ### AcrPull → kubelet identity, on the registry
 
-**Problem it solves.** Nodes can pull app images without a registry password or `imagePullSecrets`.
+**Code.** `azurerm_role_assignment.kubelet_acr_pull` in [`infra/azure/azure_aks.tf:104`](../infra/azure/azure_aks.tf#L104).
 
-**In minijourney.** `infra/azure/azure_aks.tf`, `kubelet_acr_pull`.
+**Problem it solves.** Nodes can pull app images without a registry password or `imagePullSecrets`.
 
 **Good to know.** If Pods show `ImagePullBackOff` with `401 Unauthorized`, this grant is missing or still propagating.
 
 ### Network Contributor → AKS identity, on `rg-minij-dev`
 
-**Problem it solves.** AKS can attach `pip-minij-gateway-dev` to its load balancer and join nodes to `snet-aks`, both of which live outside its `MC_` group.
+**Code.** `azurerm_role_assignment.aks_network_contributor` in [`infra/azure/azure_aks.tf:112`](../infra/azure/azure_aks.tf#L112).
 
-**In minijourney.** `infra/azure/azure_aks.tf`, `aks_network_contributor`.
+**Problem it solves.** AKS can attach `pip-minij-gateway-dev` to its load balancer and join nodes to `snet-aks`, both of which live outside its `MC_` group.
 
 **Good to know.** Without it, Traefik's Service stays `EXTERNAL-IP <pending>`.
 
 ### Azure Kubernetes Service RBAC Cluster Admin → you, on the cluster
 
+**Code.** `azurerm_role_assignment.user_aks_cluster_admin` in [`infra/azure/azure_aks.tf:121`](../infra/azure/azure_aks.tf#L121). The principal is whoever runs Terraform ([`data.azurerm_client_config.current`](../infra/azure/provider_azurerm.tf#L19)).
+
 **Problem it solves.** Local accounts are disabled and Azure RBAC decides who may do what inside Kubernetes. Being subscription **Owner** gives you no rights inside the cluster; this role does.
 
-**In minijourney.** `infra/azure/azure_aks.tf`, `user_aks_cluster_admin`. Used by `kubectl` (through `kubelogin`) and by the `infra/cluster` Terraform root.
+**In minijourney.** You use it for `kubectl` (through `kubelogin`) and to apply `infra/cluster`.
 
-**Good to know.** Right after the first apply, `kubectl` may say `Forbidden` for a few minutes while the grant propagates.
+**Good to know.** Right after the first apply, `kubectl` and `terraform -chdir=infra/cluster apply` may say `Forbidden` for a few minutes while the grant propagates. Wait and run them again.
 
 ### AcrPush → GitHub identity, on the registry
 
-**Problem it solves.** CI can push the images it builds. AcrPush includes pull.
+**Code.** Entry `acr_push` at [`infra/azure/integration_github.tf:27`](../infra/azure/integration_github.tf#L27): `module.github_identity.azurerm_role_assignment.default["acr_push"]`. Every entry in that map becomes one role assignment at [`infra/modules/atoms/workload-identity/rbac.tf:2`](../infra/modules/atoms/workload-identity/rbac.tf#L2).
 
-**In minijourney.** `infra/azure/integration_github.tf`, `acr_push`.
+**Problem it solves.** CI can push the images it builds. AcrPush includes pull.
 
 ### Azure Kubernetes Service Cluster User Role → GitHub identity, on the cluster
 
-**Problem it solves.** Lets CI run `az aks get-credentials` to fetch a kubeconfig.
+**Code.** Entry `aks_cluster_user` at [`infra/azure/integration_github.tf:32`](../infra/azure/integration_github.tf#L32): `module.github_identity.azurerm_role_assignment.default["aks_cluster_user"]`.
 
-**In minijourney.** `infra/azure/integration_github.tf`, `aks_cluster_user`.
+**Problem it solves.** Lets CI run `az aks get-credentials` to fetch a kubeconfig.
 
 **Good to know.** This role grants **nothing** inside Kubernetes. It only hands out the cluster address and CA. What CI may do comes from the next grant.
 
 ### Azure Kubernetes Service RBAC Writer → GitHub identity, on namespace `app`
 
+**Code.** Entry `aks_rbac_writer_app` at [`infra/azure/integration_github.tf:37`](../infra/azure/integration_github.tf#L37): `module.github_identity.azurerm_role_assignment.default["aks_rbac_writer_app"]`.
+
 **Problem it solves.** CI can create and update Deployments, Services, ConfigMaps and the like, but only in `app`. It can't touch `traefik`, `kube-system`, or cluster-wide objects.
 
-**In minijourney.** `infra/azure/integration_github.tf`, `aks_rbac_writer_app`. The scope is `<cluster id>/namespaces/app`.
+**In minijourney.** The scope is `<cluster id>/namespaces/app`.
 
 **Good to know.** Azure RBAC for Kubernetes covers built-in types only. HTTPRoutes and SecretProviderClasses are CRDs, so they get plain Kubernetes RBAC in [Part 8](#clusterrole-httproute-writer).
 
 ### Reader → GitHub identity, on `rg-minij-dev`
 
-**Problem it solves.** CI can look up resources by name (e.g. the cluster for `aks-set-context`) without being able to change them.
+**Code.** Entry `rg_reader` at [`infra/azure/integration_github.tf:41`](../infra/azure/integration_github.tf#L41): `module.github_identity.azurerm_role_assignment.default["rg_reader"]`.
 
-**In minijourney.** `infra/azure/integration_github.tf`, `rg_reader`.
+**Problem it solves.** CI can look up resources by name (e.g. the cluster for `aks-set-context`) without being able to change them.
 
 ### Key Vault Secrets User → server identity, on the vault
 
-**Problem it solves.** The CSI driver, acting as the server identity, can read secret **values**. It can't list, write or delete them.
+**Code.** Entry `kv_secrets_user` at [`infra/azure/integration_server.tf:20`](../infra/azure/integration_server.tf#L20): `module.server_identity.azurerm_role_assignment.default["kv_secrets_user"]`.
 
-**In minijourney.** `infra/azure/integration_server.tf`, `kv_secrets_user`.
+**Problem it solves.** The CSI driver, acting as the server identity, can read secret **values**. It can't list, write or delete them.
 
 ### Key Vault Secrets Officer → you, on the vault
 
-**Problem it solves.** Terraform runs as you and needs to write `demo-secret`. With RBAC-mode vaults, owning the vault doesn't give data access; this role does.
+**Code.** `module.key_vault.azurerm_role_assignment.admin` in [`infra/modules/atoms/key-vault/rbac.tf:3`](../infra/modules/atoms/key-vault/rbac.tf#L3). The principal is whoever runs Terraform, passed in at [`infra/azure/azure_key_vault.tf:11`](../infra/azure/azure_key_vault.tf#L11).
 
-**In minijourney.** `infra/modules/atoms/key-vault/rbac.tf`, `admin`. Followed by a 90 s wait ([`time_sleep`](#time_sleep-rbac_propagation)).
+**Problem it solves.** Whoever runs Terraform (you, on a laptop) needs to write `demo-secret`. With RBAC-mode vaults, owning the vault doesn't give data access; this role does.
+
+**In minijourney.** Followed by a 90 s wait ([`time_sleep`](#time_sleep-rbac_propagation)).
 
 ---
 
@@ -666,6 +772,8 @@ A role assignment has three parts: **who** (principal), **what** (role) and **wh
 Files: `infra/azure/azure_key_vault.tf`, `infra/modules/atoms/key-vault/`, `infra/azure/integration_server.tf`.
 
 ### Key Vault `kv-minij-dev-xxxx`
+
+**Code.** `module.key_vault` in [`infra/azure/azure_key_vault.tf:4`](../infra/azure/azure_key_vault.tf#L4), resource at [`infra/modules/atoms/key-vault/main.tf:11`](../infra/modules/atoms/key-vault/main.tf#L11): `module.key_vault.azurerm_key_vault.default`. Purge and recover behaviour: [`infra/azure/provider_azurerm.tf:7`](../infra/azure/provider_azurerm.tf#L7).
 
 **What it is.** Azure Key Vault: a managed store for secrets, encryption keys and certificates, with access logging and per-identity permissions.
 
@@ -681,6 +789,8 @@ Files: `infra/azure/azure_key_vault.tf`, `infra/modules/atoms/key-vault/`, `infr
 
 ### `random_string` suffix
 
+**Code.** `module.key_vault.random_string.suffix` in [`infra/modules/atoms/key-vault/main.tf:5`](../infra/modules/atoms/key-vault/main.tf#L5).
+
 **What it is.** A Terraform resource that generates a random string once and keeps it in state.
 
 **Problem it solves.** Vault names are global across Azure. A fixed name would collide with your own soft-deleted vault after a destroy and re-create.
@@ -690,6 +800,8 @@ Files: `infra/azure/azure_key_vault.tf`, `infra/modules/atoms/key-vault/`, `infr
 **Good to know.** The value only changes if the resource is replaced, so the vault keeps its name across applies.
 
 ### `time_sleep` rbac_propagation
+
+**Code.** `module.key_vault.time_sleep.rbac_propagation` in [`infra/modules/atoms/key-vault/rbac.tf:11`](../infra/modules/atoms/key-vault/rbac.tf#L11). The `id` output that waits for it: [`infra/modules/atoms/key-vault/outputs.tf:1`](../infra/modules/atoms/key-vault/outputs.tf#L1).
 
 **What it is.** A Terraform resource from the `time` provider that waits a fixed time when created.
 
@@ -701,6 +813,8 @@ Files: `infra/azure/azure_key_vault.tf`, `infra/modules/atoms/key-vault/`, `infr
 
 ### `random_password` demo_secret
 
+**Code.** `random_password.demo_secret` in [`infra/azure/integration_server.tf:29`](../infra/azure/integration_server.tf#L29).
+
 **What it is.** A Terraform resource that generates a random password once.
 
 **Problem it solves.** Gives the demo a real secret to mount, without anyone typing one.
@@ -710,6 +824,8 @@ Files: `infra/azure/azure_key_vault.tf`, `infra/modules/atoms/key-vault/`, `infr
 **Good to know.** The value is stored in the Terraform state (protected: Entra ID-only blob access). That is acceptable for a playground. For real secrets, create them outside Terraform (portal, CLI, or the owning service) so they never enter the state.
 
 ### Key Vault secret `demo-secret`
+
+**Code.** `azurerm_key_vault_secret.demo` in [`infra/azure/integration_server.tf:34`](../infra/azure/integration_server.tf#L34). Mounted through [`deploy/helm/app/values.yaml:31`](../deploy/helm/app/values.yaml#L31) and [`deploy/helm/app/templates/secretproviderclass.yaml:19`](../deploy/helm/app/templates/secretproviderclass.yaml#L19), read by the server at [`server/src/app.ts:29`](../server/src/app.ts#L29).
 
 **What it is.** One named secret value in the vault.
 
@@ -721,9 +837,11 @@ Files: `infra/azure/azure_key_vault.tf`, `infra/modules/atoms/key-vault/`, `infr
 
 ## Part 8. Inside the cluster: `infra/cluster`
 
-This root installs the shared platform that the app chart relies on. It uses the `kubernetes` and `helm` providers, which log in with `kubelogin` and your Azure CLI session. Files: `infra/cluster/*.tf`.
+This root installs the shared platform that the app chart relies on. It uses the `kubernetes` and `helm` providers, which log in with `kubelogin` through your Azure CLI session. Files: `infra/cluster/*.tf`.
 
 ### Gateway API CRDs
+
+**Code.** `data.http.gateway_api_crds` downloads the bundle ([`infra/cluster/kubernetes_gateway_api.tf:4`](../infra/cluster/kubernetes_gateway_api.tf#L4)), `kubernetes_manifest.gateway_api["<kind>/<name>"]` applies each manifest ([`infra/cluster/kubernetes_gateway_api.tf:22`](../infra/cluster/kubernetes_gateway_api.tf#L22)). Version: `gateway_api_version` in [`infra/cluster/variables.tf:1`](../infra/cluster/variables.tf#L1).
 
 **What it is.** CustomResourceDefinitions add new object types to the Kubernetes API. The Gateway API is the successor to Ingress, with types like `GatewayClass`, `Gateway` and `HTTPRoute`.
 
@@ -735,13 +853,15 @@ This root installs the shared platform that the app chart relies on. It uses the
 
 ### Namespace `traefik`
 
+**Code.** `kubernetes_namespace_v1.traefik` in [`infra/cluster/kubernetes_traefik.tf:1`](../infra/cluster/kubernetes_traefik.tf#L1).
+
 **What it is.** A namespace is a folder for Kubernetes objects. Names must be unique within a namespace, and RBAC and quotas can apply per namespace.
 
 **Problem it solves.** Keeps the gateway apart from the app, so CI (which can write only in `app`) can't break it.
 
-**In minijourney.** `infra/cluster/kubernetes_traefik.tf`.
-
 ### Helm release `traefik`
+
+**Code.** `helm_release.traefik` in [`infra/cluster/kubernetes_traefik.tf:57`](../infra/cluster/kubernetes_traefik.tf#L57). Its values are `local.traefik_values` at [`infra/cluster/kubernetes_traefik.tf:9`](../infra/cluster/kubernetes_traefik.tf#L9); the chart version is `traefik_chart_version` in [`infra/cluster/variables.tf:7`](../infra/cluster/variables.tf#L7).
 
 **What it is.** A Helm release is one installed instance of a chart, with a revision history. Traefik is a reverse proxy and Gateway API implementation.
 
@@ -759,15 +879,19 @@ This root installs the shared platform that the app chart relies on. It uses the
 
 ### Gateway `traefik-gateway`
 
+**Code.** Not a Terraform resource. The Traefik chart creates it from the `gateway` values at [`infra/cluster/kubernetes_traefik.tf:20`](../infra/cluster/kubernetes_traefik.tf#L20). The app's HTTPRoute attaches to it at [`deploy/helm/app/templates/httproute.yaml:9`](../deploy/helm/app/templates/httproute.yaml#L9).
+
 **What it is.** A Gateway is a listener: "accept HTTP on port X for these routes". It belongs to the platform team; HTTPRoutes from app teams attach to it.
 
 **Problem it solves.** Separates *who runs the entry point* (platform) from *who decides the routes* (app).
 
-**In minijourney.** Created by the Traefik chart (`gateway.enabled = true`) in namespace `traefik`. Listener `web` on port 80, `namespacePolicy.from = All`, so routes from any namespace may attach. The app's HTTPRoute references it with `parentRefs` and `sectionName: web`.
+**In minijourney.** Created by the Traefik chart (`gateway.enabled = true`) in namespace `traefik`. Listener `web` on port 8000 (the chart default: Traefik's `web` entry point), `namespacePolicy.from = All`, so routes from any namespace may attach. The Traefik Service maps the public port 80 to it. The app's HTTPRoute references it with `parentRefs` and `sectionName: web`.
 
 **Good to know.** Check it with `kubectl get gateway -A`; `PROGRAMMED=True` means Traefik has accepted it.
 
 ### Namespace `app`
+
+**Code.** `kubernetes_namespace_v1.app` in [`infra/cluster/kubernetes_app_namespace.tf:5`](../infra/cluster/kubernetes_app_namespace.tf#L5). The name comes from [`infra/azure/local.tf:12`](../infra/azure/local.tf#L12).
 
 **What it is.** The namespace for the app's workloads.
 
@@ -779,6 +903,8 @@ This root installs the shared platform that the app chart relies on. It uses the
 
 ### LimitRange `defaults`
 
+**Code.** `kubernetes_limit_range_v1.app_defaults` in [`infra/cluster/kubernetes_app_namespace.tf:15`](../infra/cluster/kubernetes_app_namespace.tf#L15).
+
 **What it is.** A namespace policy that sets default resource requests or limits for containers that don't set their own.
 
 **Problem it solves.** A container with no CPU or memory request is treated as needing nothing. The scheduler might pack too many on a small node. The LimitRange fills in sane defaults.
@@ -788,6 +914,8 @@ This root installs the shared platform that the app chart relies on. It uses the
 **Good to know.** Both app containers already set their own requests in `values.yaml`, so this is a safety net only.
 
 ### ServiceAccount `server`
+
+**Code.** `kubernetes_service_account_v1.server` in [`infra/cluster/integration_server.tf:3`](../infra/cluster/integration_server.tf#L3). The server Pod uses it at [`deploy/helm/app/templates/server-deployment.yaml:24`](../deploy/helm/app/templates/server-deployment.yaml#L24).
 
 **What it is.** A ServiceAccount is the identity a Pod runs as inside Kubernetes. The API server signs tokens for it.
 
@@ -799,6 +927,8 @@ This root installs the shared platform that the app chart relies on. It uses the
 
 ### ClusterRole `httproute-writer`
 
+**Code.** `kubernetes_cluster_role_v1.httproute_writer` in [`infra/cluster/integration_github.tf:5`](../infra/cluster/integration_github.tf#L5).
+
 **What it is.** A ClusterRole is a named set of Kubernetes permissions (API group + resource + verbs). "Cluster" means it's defined cluster-wide, not that its grant is.
 
 **Problem it solves.** Azure RBAC Writer doesn't cover CRDs. Without this, `helm upgrade` from CI would fail creating the HTTPRoute.
@@ -807,13 +937,15 @@ This root installs the shared platform that the app chart relies on. It uses the
 
 ### ClusterRole `secretproviderclass-writer`
 
+**Code.** `kubernetes_cluster_role_v1.secretproviderclass_writer` in [`infra/cluster/integration_github.tf:17`](../infra/cluster/integration_github.tf#L17).
+
 **What it is.** Same idea, for `secretproviderclasses` in `secrets-store.csi.x-k8s.io`.
 
 **Problem it solves.** Lets CI create and update the SecretProviderClass in the chart.
 
-**In minijourney.** `infra/cluster/integration_github.tf`.
-
 ### RoleBindings `github-deploy-httproute-writer`, `github-deploy-secretproviderclass-writer`
+
+**Code.** `kubernetes_role_binding_v1.github_crd_writers["httproute-writer"]` and `["secretproviderclass-writer"]`, both from [`infra/cluster/integration_github.tf:36`](../infra/cluster/integration_github.tf#L36). The subject is output `github_identity_principal_id` ([`infra/azure/outputs.tf:30`](../infra/azure/outputs.tf#L30)).
 
 **What it is.** A RoleBinding grants a Role or ClusterRole to a subject **inside one namespace**.
 
