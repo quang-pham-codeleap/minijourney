@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "minijourney network topology: zones, addresses, ports and filter points",
-    "output": "docs/network-topology.html",
+    "output": "docs/diagrams/network-topology.html",
     "locale": "en",
     "quality_profile": "showcase",
     "repository": {

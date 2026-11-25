@@ -24,4 +24,4 @@ docs/**/*.finalize.json
 docs/**/*.finalize-summary.json
 docs/**/*.delivery.json
 docs/**/*.browser-check.json
-docs/source/receipts/
+docs/diagrams/source/receipts/

@@ -1,8 +1,8 @@
 # Proposal: run minijourney on AKS instead of a single VM
 
-Status: accepted, implemented (see [PLAN.md](../PLAN.md)) · Date: 2026-11-21 · Author: Quang Pham
+Status: accepted, implemented (see [PLAN.md](plans/PLAN.md)) · Date: 2026-11-21 · Author: Quang Pham
 
-Update 2026-11-26: the Key Vault secret path (sections 4.3 and 4.4) was removed to keep the project focused on networking. See ../PLAN-cut-secret-path.md.
+Update 2026-11-26: the Key Vault secret path (sections 4.3 and 4.4) was removed to keep the project focused on networking. See [PLAN-cut-secret-path.md](plans/PLAN-cut-secret-path.md).
 
 ## Summary
 
@@ -99,7 +99,7 @@ To be fair: `dev` runs one replica of each service on one workload node, so a no
 ### 4.7 The next service, environment or team is a copy, not a redesign
 
 - **Another service:** a Deployment, a Service and a rule in the HTTPRoute. Same pipeline, same identity pattern, same secret pattern.
-- **Another environment:** a `prod.tfvars` with its own state key and GitHub environment ([PLAN.md](../PLAN.md) section 10), or a namespace for PR previews.
+- **Another environment:** a `prod.tfvars` with its own state key and GitHub environment ([PLAN.md](plans/PLAN.md) section 10), or a namespace for PR previews.
 - **Another team:** the platform/app split is already in place. Terraform owns namespaces, service accounts and RBAC. The app repo owns workloads and routes through Helm. App teams can't change the platform, and the platform doesn't need to know app internals.
 
 On a VM each of these is manual work: new ports and proxy config, a VM per environment, and once one VM isn't enough, a load balancer, health checks, image distribution and rolling restarts. At that point we would be building a small orchestrator ourselves.
@@ -138,10 +138,10 @@ When idle: a stopped AKS cluster still costs about €70 a month (Front Door, IP
 
 ### How we keep that in check
 
-- **Documentation:** the README runbook, [resources.md](resources.md) (every resource and why it exists), [k8s-concepts.html](k8s-concepts.html) and [architecture.html](architecture.html).
+- **Documentation:** the README runbook, [resources.md](resources.md) (every resource and why it exists), [k8s-concepts.html](diagrams/k8s-concepts.html) and [architecture.html](diagrams/architecture.html).
 - **Checks:** `infra/scripts/verify.sh` runs offline (`fmt`, `validate`, mocked tests). `infra/scripts/smoke.sh` runs the live acceptance checks, and CI runs a smoke test after every deploy.
 - **Cost:** `az aks stop` outside working hours, and delete/recreate when the stack isn't needed for a while (README "Pause").
-- **Scope:** no service mesh, no Prometheus or Grafana, no ExternalDNS, no cert-manager (PLAN.md section 9).
+- **Scope:** no service mesh, no Prometheus or Grafana, no ExternalDNS, no cert-manager (plans/PLAN.md section 9).
 
 ## 6. Side by side
 
