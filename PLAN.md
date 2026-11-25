@@ -4,12 +4,13 @@ Handoff plan for an implementing agent. It builds a common Azure hosting pattern
 
 - Front Door as the only public entry
 - Traefik with Gateway API inside AKS
-- workload identity and the Key Vault CSI driver
 - GitHub Actions deploying with OIDC and Helm
 
 ---
 
 ## Status at handoff (2026-11-11)
+
+**Update 2026-11-26:** the secret path (Key Vault, CSI driver, server workload identity) was removed to keep the project focused on networking. See [PLAN-cut-secret-path.md](PLAN-cut-secret-path.md). The phase descriptions below are history and still describe it.
 
 **Done:**
 - Local repo `minijourney`, `git init` on branch `main`. No remote, no commits.
@@ -82,7 +83,6 @@ AKS aks-minij-dev ── namespace "traefik": Traefik (Gateway API provider), Ga
                      ▼
             namespace "app": HTTPRoute (only matches requests carrying header X-Azure-FDID = <our Front Door id>)
               ├─ PathPrefix /api ──> Service server (ClusterIP :80) ──> Deployment server (:8080)
-              │                         └─ SA "server" (workload identity) ──CSI──> Key Vault kv-minij-dev-xxxx
               └─ PathPrefix /    ──> Service client (ClusterIP :80) ──> Deployment client (nginx serving SPA)
 
 GitHub Actions (OIDC, environment "dev") ──> ACR acrminijdev (push) ──> helm upgrade into namespace "app"
@@ -103,12 +103,12 @@ minijourney/
   infra/
     bootstrap.sh                 # Phase 1: provider registration + tfstate storage (az CLI, idempotent)
     backends/dev.json            # state location: -backend-config for both roots, read by bootstrap.sh
-    modules/atoms/               # workload-identity, key-vault
+    modules/atoms/               # workload-identity
     azure/                       # Terraform root 1: Azure resources only
       main.tf provider_azurerm.tf variables.tf local.tf outputs.tf vars/dev.tfvars tests/
       azure_resource_group.tf azure_network.tf azure_aks.tf azure_container_registry.tf
-      azure_key_vault.tf azure_front_door.tf azure_front_door_waf.tf
-      integration_server.tf integration_github.tf
+      azure_front_door.tf azure_front_door_waf.tf
+      integration_github.tf
     cluster/                     # Terraform root 2: in-cluster platform (helm + kubernetes providers)
       main.tf provider_azurerm.tf provider_kubernetes.tf provider_helm.tf variables.tf outputs.tf
       data_azure.tf              # root 1 outputs -> local.azure
@@ -137,9 +137,8 @@ There are two Terraform roots on purpose. The `helm` and `kubernetes` providers 
 | VNet / subnet | `vnet-minij-dev` `10.50.0.0/16`, subnet `snet-aks` `10.50.0.0/22` |
 | AKS | `aks-minij-dev` (pod CIDR `10.244.0.0/16`, service CIDR `10.51.0.0/16`, DNS `10.51.0.10`) |
 | ACR | `acrminijdev` |
-| Key Vault | `kv-minij-dev-<4 random chars>` |
 | Public IP | `pip-minij-gateway-dev`, DNS label `minij-gw-dev` |
-| Identities | `id-minij-server-dev` (pods), `id-minij-github-dev` (CI deploy) |
+| Identity | `id-minij-github-dev` (CI deploy) |
 | Front Door | profile `afd-minij-dev`, endpoint `minij-dev`, origin group `og-gateway`, origin `gateway` |
 
 Tags on everything: `CREATED_BY = <user name>`, `purpose = minijourney`. Colleagues tag their resources this way too.
@@ -379,7 +378,7 @@ Model it on the account-service chart (`env/helm/accountservice/templates/`).
 
 1. `https://<frontdoor host>/` serves the SPA over HTTPS, and `http://` redirects to HTTPS.
 2. `https://<frontdoor host>/api/hello` returns 200 JSON with the deployed commit SHA.
-3. `/api/secret-check` returns `secretMounted: true`. The secret value never appears in logs or responses.
+3. ~~`/api/secret-check` returns `secretMounted: true`. The secret value never appears in logs or responses.~~ (removed 2026-11-26)
 4. A direct request to the gateway public IP or FQDN from the internet does not connect (NSG).
 5. A request that reaches Traefik without the correct `X-Azure-FDID` gets 404. Test from inside the cluster: `kubectl run curl --rm -it --image=curlimages/curl -- curl -i http://traefik.traefik.svc/api/healthz` → 404.
 6. A push to `main` builds, pushes and deploys without stored Azure credentials (OIDC only).
@@ -395,7 +394,7 @@ Model it on the account-service chart (`env/helm/accountservice/templates/`).
 | `system` B2s ×1 | ~€35 |
 | `workload` D2as_v5 ×1 (×2 at peak) | ~€70–140 |
 | Front Door Standard base + light traffic | ~€35 |
-| ACR Basic, Key Vault, Standard public IP, state storage | ~€10 |
+| ACR Basic, Standard public IP, state storage | ~€10 |
 | **Total** | **~€150–220** |
 
 Stopping the cluster outside working hours removes most of the node cost.
@@ -406,7 +405,6 @@ Stopping the cluster outside working hours removes most of the node cost.
 - **The Traefik Service can't adopt the PIP** if the cluster identity lacks Network Contributor on `rg-minij-dev`. Check `kubectl -n traefik describe svc traefik` for events.
 - **`azure-allowed-service-tags`** replaces the default allow-Internet rule on the LB NSG. If Front Door returns 502/504, check the NSG in `MC_rg-minij-dev_*`.
 - **Front Door propagation.** A new endpoint or route can take 5–15 minutes to serve; a 404 from `azurefd.net` during that time is normal.
-- **Workload identity.** The pod label `azure.workload.identity/use: "true"` must be on the **pod template**, not the Deployment metadata. The SA annotation holds the client id; the Key Vault grant goes to the identity's principal id.
 - **GitHub OIDC subject mismatch** shows up as `AADSTS700213`. Compare the federated credential subject with the `sub` claim (see Phase 2).
 - **The B2s system node** is small. Keep app pods off it (`only_critical_addons_enabled` taints it) and put Traefik on `pool: workload`.
 

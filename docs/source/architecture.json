@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "minijourney on AKS: network, request, secret and deploy paths",
+    "title": "minijourney on AKS: network, request and deploy paths",
     "output": "docs/architecture.html",
     "locale": "en",
     "quality_profile": "showcase"
@@ -21,8 +21,6 @@
     { "id": "pip_gw", "type": "cloud", "label": "Gateway public IP", "sublabel": "minij-gw-dev.…cloudapp", "tag": "pip-minij-gateway-dev", "pos": [530, 310], "size": [150, 62] },
     { "id": "acr", "type": "database", "label": "Container Registry", "sublabel": "server, client :SHA", "tag": "acrminijdev", "pos": [780, 190], "size": [150, 62] },
     { "id": "github_id", "type": "security", "label": "id-minij-github-dev", "sublabel": "AcrPush · Writer in ns app", "tag": "deploy identity", "pos": [1030, 190], "size": [150, 62] },
-    { "id": "server_id", "type": "security", "label": "id-minij-server-dev", "sublabel": "Key Vault Secrets User", "tag": "trusts SA app/server", "pos": [1280, 310], "size": [150, 62] },
-    { "id": "kv", "type": "database", "label": "Key Vault", "sublabel": "demo-secret · RBAC mode", "tag": "kv-minij-dev-<rand>", "pos": [1530, 310], "size": [150, 62] },
 
     { "id": "lb", "type": "cloud", "label": "Load balancer", "sublabel": "kubernetes · rule :80", "tag": "Standard SKU", "pos": [530, 490], "size": [150, 62] },
     { "id": "pip_out", "type": "cloud", "label": "Outbound public IP", "sublabel": "LB outbound rule · SNAT", "tag": "AKS-created", "pos": [780, 490], "size": [150, 62] },
@@ -31,7 +29,6 @@
     { "id": "sys_pool", "type": "backend", "label": "system pool", "sublabel": "VMSS · 1 node, add-ons only", "tag": "CriticalAddonsOnly", "pos": [780, 770], "size": [150, 62] },
 
     { "id": "apiserver", "type": "cloud", "label": "AKS API server", "sublabel": "public · Entra + Azure RBAC", "tag": "aks-minij-dev", "pos": [1030, 490], "size": [150, 62] },
-    { "id": "spc", "type": "security", "label": "Secrets Store CSI", "sublabel": "SecretProviderClass app-kv", "tag": "AKS add-on", "pos": [1280, 490], "size": [150, 62] },
     { "id": "traefik", "type": "backend", "label": "Traefik Gateway", "sublabel": "listener web :8000", "tag": "ns traefik", "pos": [1030, 650], "size": [150, 62] },
     { "id": "pod_server", "type": "backend", "label": "Pod app-server", "sublabel": "Fastify :8080", "tag": "SA server", "pos": [1280, 650], "size": [150, 62] },
     { "id": "svc_server", "type": "backend", "label": "Service app-server", "sublabel": "endpoints for Traefik", "tag": "ClusterIP :80", "pos": [1530, 650], "size": [150, 62] },
@@ -49,7 +46,7 @@
     {
       "kind": "region",
       "label": "rg-minij-dev · westeurope · infra/azure (Terraform)",
-      "wraps": ["waf", "afd", "aks_id", "pip_gw", "acr", "github_id", "server_id", "kv"],
+      "wraps": ["waf", "afd", "aks_id", "pip_gw", "acr", "github_id"],
       "pad": 22
     },
     {
@@ -73,7 +70,7 @@
     {
       "kind": "security-group",
       "label": "Inside aks-minij-dev (Kubernetes) · Pods 10.244.0.0/16 overlay · Services 10.51.0.0/16",
-      "wraps": ["apiserver", "spc", "traefik", "pod_server", "svc_server", "route", "pod_client", "svc_client"],
+      "wraps": ["apiserver", "traefik", "pod_server", "svc_server", "route", "pod_client", "svc_client"],
       "pad": 22
     }
   ],
@@ -93,9 +90,6 @@
     { "from": "svc_server", "to": "pod_server", "label": "selects" },
     { "from": "svc_client", "to": "pod_client", "label": "selects" },
 
-    { "from": "spc", "to": "pod_server", "label": "mounts file" },
-    { "from": "spc", "to": "server_id", "label": "SA token", "variant": "security" },
-    { "from": "spc", "to": "kv", "label": "reads secret", "variant": "security", "fromSide": "right", "toSide": "bottom" },
 
     { "from": "wl_pool", "to": "pip_out", "label": "egress", "variant": "dashed", "labelAt": [855, 576] },
     { "from": "pip_out", "to": "acr", "label": "kubelet pull · AcrPull", "variant": "dashed" },
@@ -136,8 +130,8 @@
       "items": [
         "vnet-minij-dev 10.50.0.0/16 and snet-aks 10.50.0.0/22 live in rg-minij-dev. They're drawn around the pools because the node NICs (VMSS in MC_) join snet-aks; only those NICs take subnet addresses",
         "Azure CNI overlay with Cilium: Pods 10.244.0.0/16, Services 10.51.0.0/16, cluster DNS 10.51.0.10. No NetworkPolicies yet",
-        "All egress (image pulls, Entra ID tokens, Key Vault reads, node updates) leaves through the outbound IP",
-        "ACR, Key Vault and the AKS API server use public endpoints: no private endpoints, no authorized IP ranges"
+        "All egress (image pulls, Entra ID tokens, node updates) leaves through the outbound IP",
+        "ACR and the AKS API server use public endpoints: no private endpoints, no authorized IP ranges"
       ]
     },
     {
@@ -146,30 +140,21 @@
       "items": [
         "infra/bootstrap.sh (Azure CLI, once): Microsoft.Cdn registration, rg-minij-tfstate, stminijtfstate with container tfstate, your Blob Data Contributor on it",
         "infra/azure (Terraform, from your laptop): everything in rg-minij-dev, including the cluster aks-minij-dev itself",
-        "AKS: the MC_ group with LB, NSG, outbound IP, one VMSS per pool (with OS disks), kubelet and Key Vault add-on identities",
+        "AKS: the MC_ group with LB, NSG, outbound IP, one VMSS per pool (with OS disks), kubelet identity",
         "infra/cluster (Terraform, from your laptop): Gateway API CRDs, namespaces traefik and app, Helm release traefik (Gateway traefik-gateway), LimitRange defaults, ServiceAccount server, CI RBAC",
         "infra/scripts/set-github-vars.sh copies the Terraform outputs the deploy needs into GitHub environment dev variables",
-        "deploy/helm/app (Helm, in CI on push to main): Deployments, Services, HTTPRoute, SecretProviderClass. CI never runs Terraform"
+        "deploy/helm/app (Helm, in CI on push to main): Deployments, Services, HTTPRoute. CI never runs Terraform"
       ]
     },
     {
       "dot": "amber",
       "title": "Identities and grants",
       "items": [
-        "You (whoever runs Terraform): Storage Blob Data Contributor on the state, AKS RBAC Cluster Admin, Key Vault Secrets Officer",
+        "You (whoever runs Terraform): Storage Blob Data Contributor on the state, AKS RBAC Cluster Admin",
         "id-minij-github-dev (trusts environment dev, github-dev): AcrPush, AKS Cluster User, RBAC Writer on ns app, Reader on rg-minij-dev",
-        "ClusterRoles httproute-writer and secretproviderclass-writer, bound to the deploy identity in ns app by RoleBindings github-deploy-httproute-writer and github-deploy-secretproviderclass-writer",
+        "ClusterRole httproute-writer, bound to the deploy identity in ns app by RoleBinding github-deploy-httproute-writer",
         "AKS cluster identity: Network Contributor on rg-minij-dev, to attach the gateway IP and join snet-aks",
-        "Kubelet identity aks-minij-dev-agentpool: AcrPull. Key Vault add-on identity azurekeyvaultsecretsprovider-aks-minij-dev: nothing (the CSI driver uses id-minij-server-dev instead)"
-      ]
-    },
-    {
-      "dot": "rose",
-      "title": "Secrets",
-      "items": [
-        "OIDC issuer + workload identity: federated credential aks-app-server lets SA app/server act as id-minij-server-dev. The CSI driver trades the SA token for it at Entra ID",
-        "The Key Vault secrets provider add-on (rotation on) mounts demo-secret at /mnt/secrets-store",
-        "Vault name ends in a random_string; the value comes from random_password; a time_sleep waits 90 s for the Officer grant"
+        "Kubelet identity aks-minij-dev-agentpool: AcrPull"
       ]
     },
     {

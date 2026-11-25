@@ -1,11 +1,11 @@
 # minijourney
 
-A minimal Azure hosting pattern (Front Door, AKS with Gateway API, workload identity, GitHub OIDC deploys), set up in the Code Leap **Playground** subscription. It has one environment (`dev`) and one resource group.
+A minimal Azure hosting pattern (Front Door, AKS with Gateway API, GitHub OIDC deploys), set up in the Code Leap **Playground** subscription. It has one environment (`dev`) and one resource group.
 
 ```
 Browser ─HTTPS─> Front Door Standard ─HTTP─> PIP (NSG: AzureFrontDoor.Backend only)
                                         └─> Traefik (Gateway API) in AKS
-                                              ├─ /api ─> server (Fastify, workload identity + Key Vault CSI)
+                                              ├─ /api ─> server (Fastify)
                                               └─ /    ─> client (Vite/React SPA on nginx)
 Your laptop   ─az login─> terraform apply (infra/azure, infra/cluster)
 GitHub Actions ─OIDC─> ACR push + helm upgrade into namespace "app"
@@ -17,16 +17,16 @@ See [PLAN.md](PLAN.md) for the design, the guardrails and the acceptance criteri
 |---|---|
 | `infra/bootstrap.sh` | Run once: registers `Microsoft.Cdn`, creates the Terraform state storage (Entra ID auth only) and gives you blob access to it |
 | `infra/backends/dev.json` | The Terraform state location, used by both roots and by `bootstrap.sh` |
-| `infra/azure/` | Terraform root 1: RG, VNet, AKS, ACR, Key Vault, identities, RBAC, Front Door |
+| `infra/azure/` | Terraform root 1: RG, VNet, AKS, ACR, identity, RBAC, Front Door |
 | `infra/cluster/` | Terraform root 2: Gateway API CRDs, Traefik, namespace `app`, service account, deploy RBAC |
-| `infra/modules/atoms/` | `workload-identity` and `key-vault`, called from `infra/azure` |
+| `infra/modules/atoms/` | `workload-identity`, called from `infra/azure` for the GitHub identity |
 | `infra/scripts/verify.sh` | Offline checks: `fmt`, `validate`, mocked tests. No Azure login needed |
 | `infra/scripts/smoke.sh` | Live acceptance checks against the deployed stack |
 | `infra/scripts/set-github-vars.sh` | Copies Terraform outputs into the GitHub environment `dev` |
 | `infra/scripts/destroy.sh` | Deletes the whole stack, keeps the state storage. Recreate with "First-time setup" steps 2–5 |
 | `server/` | Node 22 + TypeScript + Fastify API on `:8080` |
 | `client/` | Vite + React SPA, served by unprivileged nginx on `:8080` |
-| `deploy/helm/app/` | One chart for both workloads, the SecretProviderClass and the HTTPRoute |
+| `deploy/helm/app/` | One chart for both workloads and the HTTPRoute |
 | `deploy/deploy-local.sh` | Manual deploy from a laptop (images built with `az acr build`, no Docker needed) |
 | `.github/workflows/deploy.yaml` | On a push to `main` that touches `server/`, `client/`, `deploy/helm/` or the workflow: build, push, helm deploy, smoke test. It doesn't run Terraform |
 
@@ -40,10 +40,10 @@ Both Terraform roots use the same file naming:
 | `provider_<name>.tf` | Provider configuration |
 | `variables.tf`, `local.tf`, `outputs.tf` | Inputs, names, and outputs grouped by the consumer that reads them |
 | `azure_<thing>.tf`, `kubernetes_<thing>.tf` | Shared infrastructure, together with the grants it needs itself |
-| `integration_<consumer>.tf` | Everything one consumer gets. `integration_server.tf` has the server pod's identity, its secret and its access. `integration_github.tf` has what CI may do. Both roots have one of each |
+| `integration_<consumer>.tf` | Everything one consumer gets. `integration_github.tf` has what CI may do. `infra/azure` has only that one; `infra/cluster/integration_server.tf` holds the server pod's plain ServiceAccount |
 | `data_azure.tf` (cluster) | The only place root 2 reads root 1's outputs (`local.azure.*`) |
 
-`infra/azure/local.tf` owns the Kubernetes names that Azure depends on (namespace `app`, service account `server`). `infra/cluster` reads them from the outputs, so the federated credential and the namespace can't disagree.
+`infra/azure/local.tf` owns the Kubernetes names that Azure depends on (namespace `app`, service account `server`). `infra/cluster` reads them from the outputs, so the deploy identity's namespace-scoped grant and the namespace can't disagree.
 
 ## Prerequisites
 
@@ -94,7 +94,7 @@ infra/scripts/set-github-vars.sh quang-pham-codeleap/minijourney
 git push -u origin main      # triggers .github/workflows/deploy.yaml
 ```
 
-Terraform grants whoever applies it AKS RBAC Cluster Admin and Key Vault Secrets Officer, so after step 2 you have `kubectl` and can write secrets.
+Terraform grants whoever applies it AKS RBAC Cluster Admin, so after step 2 you have `kubectl`.
 
 ### GitHub OIDC subject
 
@@ -140,8 +140,6 @@ infra/scripts/destroy.sh               # asks you to type "destroy"; -y skips th
 
 It starts the cluster if it's stopped (the in-cluster root needs a running cluster), uninstalls the app, destroys `infra/cluster`, then `infra/azure`. With nothing deployed it does nothing. Don't run it while the deploy workflow runs.
 
-The Key Vault stays soft-deleted for 7 days. That doesn't block a recreate, because a new apply generates a new random suffix.
-
 ### Recreate (about 30–45 min, mostly waiting)
 
 "First-time setup" steps 2–5, without `gh repo create`:
@@ -161,7 +159,7 @@ While the stack is deleted, a push that touches `server/`, `client/` or `deploy/
 Things that change or can go wrong on a recreate:
 
 - **The Front Door URL is new** (`minij-dev-<new hash>.azurefd.net`). Old links and screenshots show the previous one. `smoke.sh` prints it, or run `terraform -chdir=infra/azure output -raw frontdoor_endpoint_hostname`.
-- **The GitHub variables go stale.** The vault name, the Front Door id and hostname, and the identity client ids all change. Run `set-github-vars.sh` before the next push, or the deploy workflow fails.
+- **The GitHub variables go stale.** The Front Door id and hostname, and the GitHub identity's client id all change. Run `set-github-vars.sh` before the next push, or the deploy workflow fails.
 - **Role assignments take 1–5 min** to propagate. If `terraform -chdir=infra/cluster apply` or `kubectl` says `Forbidden` right after `infra/azure`, wait and run it again.
 - **Front Door takes 5–15 min** after creation before it serves traffic. Until then `smoke.sh` fails its Front Door checks; run it again later.
 - **VM sizes or quota may have changed** in the Playground subscription. Check `az vm list-usage -l westeurope` and set `system_vm_size` / `workload_vm_size` in `infra/azure/vars/dev.tfvars` if the apply rejects a size.
@@ -178,10 +176,9 @@ az group delete -n rg-minij-tfstate
 ## Security notes
 
 - TLS ends at Front Door, and the Front Door → origin hop is plain HTTP. Two layers stop traffic from bypassing Front Door: the LB NSG admits only `AzureFrontDoor.Backend`, and the HTTPRoute only matches requests whose `X-Azure-FDID` header equals our Front Door profile id. Anything else gets a 404 from Traefik.
-- `demo-secret` is generated by Terraform, **so its value is in the Terraform state** (blob storage with Entra ID auth only, shared keys disabled). That is acceptable for this playground and should not be done for real secrets.
 - CI holds no Azure secrets. GitHub environment `dev` stores only identifiers, and the login uses OIDC.
 - CI can't change infrastructure. Terraform runs only from a laptop, as the person applying it.
-- The GitHub identity can write only in namespace `app`: Azure RBAC Writer for core resources, and Kubernetes RBAC for HTTPRoutes and SecretProviderClasses.
+- The GitHub identity can write only in namespace `app`: Azure RBAC Writer for core resources, and Kubernetes RBAC for HTTPRoutes.
 
 ## Troubleshooting
 

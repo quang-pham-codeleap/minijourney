@@ -2,6 +2,8 @@
 
 Status: accepted, implemented (see [PLAN.md](../PLAN.md)) · Date: 2026-11-21 · Author: Quang Pham
 
+Update 2026-11-26: the Key Vault secret path (sections 4.3 and 4.4) was removed to keep the project focused on networking. See ../PLAN-cut-secret-path.md.
+
 ## Summary
 
 minijourney is one Fastify API and one React SPA. That workload fits on one small VM, and a VM would be cheaper (roughly €50–115 a month against about €190) and faster to set up. We run it on AKS anyway, because the project exists to build and prove a hosting pattern, and the app is the smallest thing that exercises every part of it.
