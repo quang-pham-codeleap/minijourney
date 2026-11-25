@@ -26,8 +26,6 @@ ACR_NAME=acr_name
 ACR_LOGIN_SERVER=acr_login_server
 AKS_NAME=aks_name
 AKS_RESOURCE_GROUP=resource_group
-KEY_VAULT_NAME=key_vault_name
-SERVER_IDENTITY_CLIENT_ID=server_identity_client_id
 FRONTDOOR_ID=frontdoor_id
 FRONTDOOR_HOSTNAME=frontdoor_endpoint_hostname
 "

@@ -15,11 +15,6 @@ spec:
     metadata:
       labels:
         {{- include "app.selector" $sel | nindent 8 }}
-        # Must be on the pod template (not the Deployment) for the
-        # workload identity webhook to inject the token.
-        azure.workload.identity/use: "true"
-      annotations:
-        checksum/secretproviderclass: {{ include (print $.Template.BasePath "/secretproviderclass.yaml") . | sha256sum }}
     spec:
       serviceAccountName: {{ .Values.server.serviceAccountName }}
       automountServiceAccountToken: false
@@ -38,8 +33,6 @@ spec:
           env:
             - name: APP_VERSION
               value: {{ .Values.server.image.tag | quote }}
-            - name: SECRETS_DIR
-              value: /mnt/secrets-store
           readinessProbe:
             httpGet: { path: /api/healthz, port: http }
             periodSeconds: 5
@@ -51,14 +44,3 @@ spec:
             {{- toYaml .Values.server.resources | nindent 12 }}
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          volumeMounts:
-            - name: secrets-store
-              mountPath: /mnt/secrets-store
-              readOnly: true
-      volumes:
-        - name: secrets-store
-          csi:
-            driver: secrets-store.csi.k8s.io
-            readOnly: true
-            volumeAttributes:
-              secretProviderClass: {{ .Release.Name }}-kv

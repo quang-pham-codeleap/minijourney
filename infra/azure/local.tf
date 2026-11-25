@@ -6,8 +6,8 @@ locals {
     purpose    = "minijourney"
   }
 
-  # Kubernetes names that Azure resources depend on: the server's federated credential subject and
-  # the deploy identity's namespace-scoped grant. This root owns them because it is applied first;
+  # Kubernetes names that Azure resources depend on: the deploy identity's namespace-scoped grant
+  # uses them, and so does infra/cluster. This root owns them because it is applied first;
   # infra/cluster reads them from the outputs, so the two roots cannot disagree.
   app_namespace          = "app"
   server_service_account = "server"

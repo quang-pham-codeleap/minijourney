@@ -30,9 +30,6 @@ helm upgrade --install app "$ROOT/deploy/helm/app" \
   --set image.registry="$acr_server" \
   --set server.image.tag="$tag" \
   --set client.image.tag="$tag" \
-  --set server.workloadIdentityClientId="$(out server_identity_client_id)" \
-  --set keyVault.name="$(out key_vault_name)" \
-  --set keyVault.tenantId="$(out tenant_id)" \
   --set frontDoorId="$(out frontdoor_id)" \
   --atomic --wait --timeout 5m
 

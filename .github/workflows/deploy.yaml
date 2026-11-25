@@ -33,9 +33,6 @@ jobs:
       ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
       AKS_NAME: ${{ vars.AKS_NAME }}
       AKS_RESOURCE_GROUP: ${{ vars.AKS_RESOURCE_GROUP }}
-      KEY_VAULT_NAME: ${{ vars.KEY_VAULT_NAME }}
-      SERVER_IDENTITY_CLIENT_ID: ${{ vars.SERVER_IDENTITY_CLIENT_ID }}
-      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       FRONTDOOR_ID: ${{ vars.FRONTDOOR_ID }}
       FRONTDOOR_HOSTNAME: ${{ vars.FRONTDOOR_HOSTNAME }}
 
@@ -93,9 +90,6 @@ jobs:
             --set image.registry="$ACR_LOGIN_SERVER" \
             --set server.image.tag="$SHA" \
             --set client.image.tag="$SHA" \
-            --set server.workloadIdentityClientId="$SERVER_IDENTITY_CLIENT_ID" \
-            --set keyVault.name="$KEY_VAULT_NAME" \
-            --set keyVault.tenantId="$AZURE_TENANT_ID" \
             --set frontDoorId="$FRONTDOOR_ID" \
             --atomic --wait --timeout 5m
 

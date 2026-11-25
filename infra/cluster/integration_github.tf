@@ -1,5 +1,5 @@
 # The part of CI's access that Azure RBAC cannot express. Azure RBAC for Kubernetes has no data
-# actions for these CRDs, so the GitHub deploy identity gets them via plain Kubernetes RBAC, scoped
+# actions for HTTPRoutes, so the GitHub deploy identity gets them via plain Kubernetes RBAC, scoped
 # to the app namespace only. Its Azure grants are in infra/azure/integration_github.tf.
 
 resource "kubernetes_cluster_role_v1" "httproute_writer" {
@@ -14,22 +14,9 @@ resource "kubernetes_cluster_role_v1" "httproute_writer" {
   }
 }
 
-resource "kubernetes_cluster_role_v1" "secretproviderclass_writer" {
-  metadata {
-    name = "secretproviderclass-writer"
-  }
-
-  rule {
-    api_groups = ["secrets-store.csi.x-k8s.io"]
-    resources  = ["secretproviderclasses"]
-    verbs      = ["*"]
-  }
-}
-
 locals {
   crd_writer_roles = {
-    httproute-writer           = kubernetes_cluster_role_v1.httproute_writer.metadata[0].name
-    secretproviderclass-writer = kubernetes_cluster_role_v1.secretproviderclass_writer.metadata[0].name
+    httproute-writer = kubernetes_cluster_role_v1.httproute_writer.metadata[0].name
   }
 }
 

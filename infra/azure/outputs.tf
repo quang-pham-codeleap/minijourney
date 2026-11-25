@@ -22,10 +22,6 @@ output "server_service_account" {
   value = local.server_service_account
 }
 
-output "server_identity_client_id" {
-  value = module.server_identity.client_id
-}
-
 # Object id: the Kubernetes RBAC subject (kind: User) for the deploy identity. Also used by smoke.sh.
 output "github_identity_principal_id" {
   value = module.github_identity.principal_id
@@ -55,10 +51,6 @@ output "acr_name" {
 
 output "acr_login_server" {
   value = azurerm_container_registry.main.login_server
-}
-
-output "key_vault_name" {
-  value = module.key_vault.name
 }
 
 # Front Door sends this in X-Azure-FDID; the HTTPRoute only matches on it.

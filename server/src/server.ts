@@ -5,7 +5,6 @@ const host = process.env.HOST ?? "0.0.0.0";
 
 const app = buildApp({
   version: process.env.APP_VERSION ?? "dev",
-  secretsDir: process.env.SECRETS_DIR ?? "/mnt/secrets-store",
 });
 
 // Graceful shutdown: stop accepting connections, finish in-flight requests.
