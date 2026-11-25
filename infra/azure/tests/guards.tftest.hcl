@@ -15,8 +15,6 @@ mock_provider "azurerm" {
     }
   }
 }
-mock_provider "random" {}
-mock_provider "time" {}
 
 variables {
   subscription_id   = "a5f932d9-c773-4a18-bba4-d37f82f974a3"
