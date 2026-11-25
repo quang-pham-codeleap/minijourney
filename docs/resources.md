@@ -10,7 +10,7 @@ A learning guide. Each resource has its own section with the same parts:
 
 The Terraform address (for example `module.github_identity.azurerm_user_assigned_identity.default`) is the name Terraform uses for a resource in plans and state. `terraform state show '<address>'`, run in the root that declares it, prints what Azure actually created. Resources that AKS or the Traefik chart create on their own have no declaration, so their **Code** line points at the setting that makes them appear. Line numbers match the code as of 2026-11-26. If a link lands a few lines off, search the file for the address.
 
-Read it alongside [architecture.html](architecture.html) (the picture) and [k8s-concepts.html](k8s-concepts.html) (the Kubernetes objects the Helm chart creates).
+Read it alongside [architecture.html](diagrams/architecture.html) (the picture) and [k8s-concepts.html](diagrams/k8s-concepts.html) (the Kubernetes objects the Helm chart creates).
 
 ## Contents
 
@@ -775,7 +775,7 @@ This root installs the shared platform that the app chart relies on. It uses the
 
 ## What it costs
 
-Rough list prices for westeurope with the cluster running 24/7. These are estimates, not quotes. See `PLAN.md` section 7.
+Rough list prices for westeurope with the cluster running 24/7. These are estimates, not quotes. See `plans/PLAN.md` section 7.
 
 | Item | Billed | Approx. per month |
 |---|---|---|

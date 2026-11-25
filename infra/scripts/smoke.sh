@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Live acceptance checks against the deployed stack (PLAN.md section 6).
+# Live acceptance checks against the deployed stack (docs/plans/PLAN.md section 6).
 # Offline checks (fmt, validate, tests) are in verify.sh.
 # Requires: terraform outputs from infra/azure, a working kubeconfig for the cluster.
 set -uo pipefail

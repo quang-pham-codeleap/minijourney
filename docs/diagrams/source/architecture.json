@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "minijourney on AKS: network, request and deploy paths",
-    "output": "docs/architecture.html",
+    "output": "docs/diagrams/architecture.html",
     "locale": "en",
     "quality_profile": "showcase"
   },

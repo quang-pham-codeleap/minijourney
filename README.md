@@ -11,7 +11,7 @@ Your laptop   ─az login─> terraform apply (infra/azure, infra/cluster)
 GitHub Actions ─OIDC─> ACR push + helm upgrade into namespace "app"
 ```
 
-See [PLAN.md](PLAN.md) for the design, the guardrails and the acceptance criteria, and [docs/proposal-kubernetes-vs-vm.md](docs/proposal-kubernetes-vs-vm.md) for why this runs on AKS instead of a single VM.
+See [docs/plans/PLAN.md](docs/plans/PLAN.md) for the design, the guardrails and the acceptance criteria, and [docs/proposal-kubernetes-vs-vm.md](docs/proposal-kubernetes-vs-vm.md) for why this runs on AKS instead of a single VM.
 
 | Path | What |
 |---|---|
@@ -115,7 +115,7 @@ The deploy identity `id-minij-github-dev` trusts one subject: jobs in the GitHub
 
 ## Cost control
 
-The estimate is about €150–220/month with the cluster running 24/7 (PLAN.md section 7).
+The estimate is about €150–220/month with the cluster running 24/7 (docs/plans/PLAN.md section 7).
 
 ```bash
 az aks stop  -g rg-minij-dev -n aks-minij-dev    # stops node billing
@@ -182,7 +182,7 @@ az group delete -n rg-minij-tfstate
 
 ## Troubleshooting
 
-See PLAN.md section 8. The short version:
+See docs/plans/PLAN.md section 8. The short version:
 
 - `Forbidden` right after an apply → role assignments are still propagating; wait 1–5 minutes.
 - The Traefik Service is stuck `<pending>` → `kubectl -n traefik describe svc traefik`. This usually means the AKS identity's Network Contributor grant on `rg-minij-dev` hasn't propagated yet.
