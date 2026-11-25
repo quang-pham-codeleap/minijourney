@@ -10,7 +10,7 @@
       "url": "https://github.com/quang-pham-codeleap/minijourney.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "0cf899e3a26d64cbfb7e4d3a0a5dbc8b706e92f6"
+      "revision": "4a2dbc17c93f2818eba7860f1c569626fbc38056"
     },
     "views": [
       {
@@ -28,13 +28,13 @@
       {
         "id": "egress",
         "label": "Egress",
-        "focus": ["nodes", "pip_out", "apiserver", "acr", "kv", "entra"],
+        "focus": ["nodes", "pip_out", "apiserver", "acr"],
         "note": "Pod traffic is SNATed to the node IP, then to the LB outbound IP. Every destination is a public Azure endpoint on :443."
       },
       {
         "id": "management",
         "label": "Management plane",
-        "focus": ["laptop", "github", "apiserver", "acr"],
+        "focus": ["laptop", "github", "apiserver", "acr", "entra"],
         "note": "Operators and CI reach the public API server and ACR over HTTPS after an Entra login. No VPN, bastion or private link."
       }
     ]
@@ -49,16 +49,16 @@
       "id": "laptop", "type": "external", "label": "Operator laptop", "sublabel": "terraform · kubectl · helm", "tag": "Entra login",
       "pos": [690, 40], "size": [170, 64],
       "sources": [
-        { "path": "infra/azure/azure_aks.tf", "line": 14, "label": "local accounts off" },
-        { "path": "infra/azure/azure_aks.tf", "line": 119, "end_line": 125, "label": "your cluster admin grant" }
+        { "path": "infra/azure/azure_aks.tf", "line": 15, "label": "local accounts off" },
+        { "path": "infra/azure/azure_aks.tf", "line": 116, "end_line": 122, "label": "your cluster admin grant" }
       ]
     },
     {
       "id": "github", "type": "external", "label": "GitHub Actions runner", "sublabel": "GitHub-hosted · ubuntu-latest", "tag": "OIDC → Entra",
       "pos": [930, 40], "size": [180, 64],
       "sources": [
-        { "path": ".github/workflows/deploy.yaml", "line": 46, "end_line": 68, "label": "OIDC login, ACR push" },
-        { "path": ".github/workflows/deploy.yaml", "line": 75, "end_line": 100, "label": "AKS context, helm upgrade" }
+        { "path": ".github/workflows/deploy.yaml", "line": 43, "end_line": 65, "label": "OIDC login, ACR push" },
+        { "path": ".github/workflows/deploy.yaml", "line": 72, "end_line": 94, "label": "AKS context, helm upgrade" }
       ]
     },
     {
@@ -81,29 +81,20 @@
     {
       "id": "apiserver", "type": "cloud", "label": "AKS API server", "sublabel": "*.azmk8s.io :443 · public", "tag": "Entra + Azure RBAC",
       "pos": [800, 200], "size": [170, 64],
-      "sources": [{ "path": "infra/azure/azure_aks.tf", "line": 12, "end_line": 19, "label": "Entra auth, no local accounts" }]
+      "sources": [{ "path": "infra/azure/azure_aks.tf", "line": 13, "end_line": 20, "label": "Entra auth, no local accounts" }]
     },
     {
       "id": "acr", "type": "database", "label": "Container registry", "sublabel": "acrminijdev.azurecr.io", "tag": "Basic · public only",
       "pos": [1020, 200], "size": [170, 64],
       "sources": [
         { "path": "infra/azure/azure_container_registry.tf", "line": 3, "end_line": 10, "label": "registry" },
-        { "path": "infra/azure/azure_aks.tf", "line": 104, "end_line": 109, "label": "kubelet AcrPull" }
-      ]
-    },
-    {
-      "id": "kv", "type": "database", "label": "Key Vault", "sublabel": "kv-minij-dev-*.vault.azure.net", "tag": "RBAC mode",
-      "pos": [1240, 200], "size": [180, 64],
-      "sources": [
-        { "path": "infra/modules/atoms/key-vault/main.tf", "line": 11, "end_line": 21, "label": "vault" },
-        { "path": "deploy/helm/app/templates/secretproviderclass.yaml", "line": 8, "end_line": 21, "label": "CSI reads it for the pod" }
+        { "path": "infra/azure/azure_aks.tf", "line": 101, "end_line": 106, "label": "kubelet AcrPull" }
       ]
     },
     {
       "id": "entra", "type": "security", "label": "Entra ID", "sublabel": "login.microsoftonline.com", "tag": "token issuer",
-      "pos": [1470, 200], "size": [170, 64],
+      "pos": [1240, 200], "size": [170, 64],
       "sources": [
-        { "path": "infra/azure/integration_server.tf", "line": 4, "end_line": 25, "label": "server federated credential" },
         { "path": "infra/azure/integration_github.tf", "line": 12, "end_line": 24, "label": "GitHub federated credential" }
       ]
     },
@@ -117,7 +108,7 @@
       "pos": [300, 390], "size": [170, 64],
       "sources": [
         { "path": "infra/cluster/kubernetes_traefik.tf", "line": 35, "end_line": 44, "label": "Service type LoadBalancer" },
-        { "path": "infra/azure/azure_aks.tf", "line": 33, "label": "load_balancer_sku standard" }
+        { "path": "infra/azure/azure_aks.tf", "line": 30, "label": "load_balancer_sku standard" }
       ]
     },
     {
@@ -133,20 +124,20 @@
       "pos": [560, 560], "size": [180, 64],
       "sources": [
         { "path": "infra/azure/azure_network.tf", "line": 1, "end_line": 16, "label": "VNet and subnet" },
-        { "path": "infra/azure/azure_aks.tf", "line": 39, "end_line": 51, "label": "system pool" },
-        { "path": "infra/azure/azure_aks.tf", "line": 76, "end_line": 100, "label": "workload pool" }
+        { "path": "infra/azure/azure_aks.tf", "line": 36, "end_line": 48, "label": "system pool" },
+        { "path": "infra/azure/azure_aks.tf", "line": 73, "end_line": 97, "label": "workload pool" }
       ]
     },
     {
       "id": "pip_out", "type": "cloud", "label": "Outbound public IP", "sublabel": "LB outbound rule · SNAT", "tag": "AKS-managed",
       "pos": [1020, 560], "size": [170, 64],
-      "sources": [{ "path": "infra/azure/azure_aks.tf", "line": 25, "end_line": 35, "label": "outbound_type loadBalancer" }]
+      "sources": [{ "path": "infra/azure/azure_aks.tf", "line": 22, "end_line": 32, "label": "outbound_type loadBalancer" }]
     },
     {
       "id": "server", "type": "backend", "label": "server pod", "sublabel": "Fastify :8080 · /api/*", "tag": "Service app-server :80",
       "pos": [280, 770], "size": [170, 64],
       "sources": [
-        { "path": "deploy/helm/app/templates/server-deployment.yaml", "line": 35, "end_line": 37, "label": "containerPort 8080" },
+        { "path": "deploy/helm/app/templates/server-deployment.yaml", "line": 30, "end_line": 32, "label": "containerPort 8080" },
         { "path": "server/src/server.ts", "line": 3, "end_line": 4, "label": "listens 0.0.0.0:8080" },
         { "path": "deploy/helm/app/templates/server-service.yaml", "line": 1, "end_line": 15, "label": "ClusterIP :80" }
       ]
@@ -170,7 +161,7 @@
   ],
   "boundaries": [
     { "kind": "region", "label": "Microsoft global edge · Front Door POPs", "wraps": ["afd", "waf"], "pad": 22 },
-    { "kind": "region", "label": "Public Azure endpoints · reached over the Internet, no private link", "wraps": ["apiserver", "acr", "kv", "entra"], "pad": 22 },
+    { "kind": "region", "label": "Public Azure endpoints · reached over the Internet, no private link", "wraps": ["apiserver", "acr", "entra"], "pad": 22 },
     { "kind": "region", "label": "Azure westeurope · rg-minij-dev + AKS-managed MC_ group", "wraps": ["pip_gw", "lb", "nsg", "nodes", "pip_out", "server", "traefik", "client"], "pad": 26 },
     { "kind": "security-group", "label": "vnet-minij-dev 10.50.0.0/16", "wraps": ["nsg", "nodes"], "pad": 30 },
     { "kind": "security-group", "label": "snet-aks 10.50.0.0/22", "wraps": ["nodes"], "pad": 12 },
@@ -189,11 +180,10 @@
     { "from": "nodes", "to": "pip_out", "label": "all egress, SNAT" },
     { "from": "pip_out", "to": "apiserver", "label": "kubelet :443" },
     { "from": "pip_out", "to": "acr", "label": "image pull :443" },
-    { "from": "pip_out", "to": "kv", "label": "secret :443" },
-    { "from": "pip_out", "to": "entra", "label": "token :443" },
     { "from": "laptop", "to": "apiserver", "label": "kubectl :443" },
     { "from": "github", "to": "apiserver", "label": "helm :443" },
-    { "from": "github", "to": "acr", "label": "push :443" }
+    { "from": "github", "to": "acr", "label": "push :443" },
+    { "from": "github", "to": "entra", "label": "OIDC token :443", "variant": "security" }
   ],
   "cards": [
     {
@@ -224,7 +214,6 @@
       "items": [
         "All of it leaves through the LB outbound IP (outbound_type loadBalancer). No NAT gateway, no Azure Firewall, no UDR",
         "acrminijdev.azurecr.io :443 and its blob storage endpoint: app image pulls by the kubelet",
-        "login.microsoftonline.com :443, then *.vault.azure.net :443: the Key Vault CSI provider fetching demo-secret",
         "*.azmk8s.io :443: kubelet and konnectivity to the API server",
         "mcr.microsoft.com and docker.io :443: AKS add-on images and the Traefik image (chart default registry)"
       ]
@@ -244,7 +233,7 @@
       "title": "Not in place yet",
       "items": [
         "No NetworkPolicy: Cilium enforces nothing, so any pod can reach any pod on any port",
-        "No private endpoints or private cluster: ACR, Key Vault and the API server listen on public endpoints",
+        "No private endpoints or private cluster: ACR and the API server listen on public endpoints",
         "No TLS between Front Door and the cluster, and no Front Door health probe (one origin)",
         "One Traefik replica carries all inbound traffic"
       ]
