@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Name of the managed identity, e.g. id-minij-server-dev."
+  description = "Name of the managed identity, e.g. id-minij-github-dev."
   type        = string
 }
 

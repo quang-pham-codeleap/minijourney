@@ -60,7 +60,6 @@ export function App() {
         Front Door → Traefik (Gateway API) → AKS. Current route: <code>{window.location.pathname}</code>
       </p>
       <Card title="Hello" path="/api/hello" />
-      <Card title="Key Vault secret mount" path="/api/secret-check" />
     </main>
   );
 }

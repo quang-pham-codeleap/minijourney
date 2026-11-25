@@ -3,7 +3,7 @@
 # (AKS removes its MC_ group with it). Keeps what infra/bootstrap.sh created (the state storage;
 # cents a month), so README "First-time setup" steps 2-5 can recreate it.
 #
-# Runs as you: your az login, and the cluster-admin and Key Vault grants Terraform gave you when you
+# Runs as you: your az login, and the cluster-admin grant Terraform gave you when you
 # applied it. Safe to re-run: with nothing deployed it does nothing.
 #
 # Usage: infra/scripts/destroy.sh [-y]    (-y: don't ask for confirmation)
@@ -28,7 +28,7 @@ fi
 aks="$(tf azure output -raw aks_name)"
 
 if [[ "${1:-}" != "-y" ]]; then
-  read -r -p "Delete everything in $rg (AKS, Front Door, registry, vault, identities)? Type 'destroy': " answer
+  read -r -p "Delete everything in $rg (AKS, Front Door, registry, identities)? Type 'destroy': " answer
   [[ "$answer" == "destroy" ]] || die "Aborted"
 fi
 

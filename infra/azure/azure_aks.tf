@@ -9,17 +9,14 @@ resource "azurerm_kubernetes_cluster" "main" {
   automatic_upgrade_channel = "patch"
   node_os_upgrade_channel   = "NodeImage"
 
+  # AKS can't disable the OIDC issuer once it is on. Nothing uses it since the secret path was removed.
   oidc_issuer_enabled       = true
-  workload_identity_enabled = true
+  workload_identity_enabled = false
   local_account_disabled    = true
 
   azure_active_directory_role_based_access_control {
     azure_rbac_enabled = true
     tenant_id          = data.azurerm_client_config.current.tenant_id
-  }
-
-  key_vault_secrets_provider {
-    secret_rotation_enabled = true
   }
 
   network_profile {

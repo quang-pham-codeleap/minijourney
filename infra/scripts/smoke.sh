@@ -27,10 +27,6 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "$fd/some/deep/route")"
 echo "2. /api/hello"
 body="$(curl -fsS "$fd/api/hello" 2>/dev/null)" && pass "$body" || fail "/api/hello failed"
 
-echo "3. /api/secret-check"
-body="$(curl -fsS "$fd/api/secret-check" 2>/dev/null)"
-[[ "$(jq -r .secretMounted <<<"$body" 2>/dev/null)" == "true" ]] && pass "$body" || fail "secretMounted != true ($body)"
-
 echo "4. Direct access to the gateway PIP is blocked (NSG)"
 if curl -s -o /dev/null --connect-timeout 8 "http://$pip_fqdn/"; then
   fail "http://$pip_fqdn/ connected from this machine"
