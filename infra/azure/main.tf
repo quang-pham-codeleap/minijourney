@@ -6,14 +6,6 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.13"
     }
-    random = {
-      source  = "hashicorp/random"
-      version = "~> 3.9"
-    }
-    time = {
-      source  = "hashicorp/time"
-      version = "~> 0.13"
-    }
   }
 
   # Only what is fixed for this root. The state location (created by infra/bootstrap.sh) comes from
