@@ -1,0 +1,45 @@
+# Step 1 onwards: what Terraform and the deploy did in rg-minij-dev
+# terraform apply of infra/azure (not recorded in a terminal log), then kubeconfig fetches (step 2) and the two image builds (step 4).
+# From raw/azure-activity-rg-minij-dev.json (Azure Activity Log, succeeded events, times in +07). Azure Policy audit events left out.
+
+Time (+07)           Action                                                    Resource                                                                                              By
+2026-11-26 11:22:58  Update resource group                                     resourceGroups/rg-minij-dev                                                                           quang.pham@codeleap.de
+2026-11-26 11:23:25  Create/Update User Assigned Identity                      userAssignedIdentities/id-minij-github-dev                                                            quang.pham@codeleap.de
+2026-11-26 11:23:27  Create or Update Public Ip Address                        publicIPAddresses/pip-minij-gateway-dev                                                               quang.pham@codeleap.de
+2026-11-26 11:23:29  Create or Update Virtual Network                          virtualNetworks/vnet-minij-dev                                                                        quang.pham@codeleap.de
+2026-11-26 11:23:32  Create or Update Virtual Network Subnet                   virtualNetworks/vnet-minij-dev/subnets/snet-aks                                                       quang.pham@codeleap.de
+2026-11-26 11:23:42  Create or Update Container Registry                       registries/acrminijdev                                                                                quang.pham@codeleap.de
+2026-11-26 11:23:57  Add or update Federated Identity Credential               userAssignedIdentities/id-minij-github-dev/federatedIdentityCredentials/github-dev                    quang.pham@codeleap.de
+2026-11-26 11:24:06  write                                                     profiles/afd-minij-dev                                                                                quang.pham@codeleap.de
+2026-11-26 11:24:14  Creates or updates a Web Application Firewall Policy      frontDoorWebApplicationFirewallPolicies/wafminijdev                                                   quang.pham@codeleap.de
+2026-11-26 11:24:14  write                                                     profiles/afd-minij-dev/originGroups/og-gateway                                                        quang.pham@codeleap.de
+2026-11-26 11:24:27  write                                                     profiles/afd-minij-dev/afdendpoints/minij-dev                                                         quang.pham@codeleap.de
+2026-11-26 11:25:12  write                                                     profiles/afd-minij-dev/originGroups/og-gateway/origins/gateway                                        quang.pham@codeleap.de
+2026-11-26 11:25:14  write                                                     profiles/afd-minij-dev/securityPolicies/waf-default                                                   quang.pham@codeleap.de
+2026-11-26 11:26:01  write                                                     profiles/afd-minij-dev/afdEndpoints/minij-dev/routes/default                                          quang.pham@codeleap.de
+2026-11-26 11:28:15  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 11:28:17  Create or Update Managed Cluster                          managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 11:28:23  Create role assignment                                    roleAssignments/429e7cbc-a0b7-745b-7ac1-60ce26c7d933                                                  quang.pham@codeleap.de
+2026-11-26 11:28:23  Create role assignment                                    roleAssignments/eafe03f5-8765-4880-c311-62c1eee3e235                                                  quang.pham@codeleap.de
+2026-11-26 11:28:24  Create role assignment                                    managedClusters/aks-minij-dev -> roleAssignments/bf56642f-fc28-16f3-ed7f-4d85b9232dc0                 quang.pham@codeleap.de
+2026-11-26 11:28:24  Create role assignment                                    registries/acrminijdev -> roleAssignments/ffa6f85f-fa51-e64e-aa2d-b77fc8d4035d                        quang.pham@codeleap.de
+2026-11-26 11:28:24  Create role assignment                                    managedClusters/aks-minij-dev/namespaces/app -> roleAssignments/169ed625-9c45-54a1-5c81-0db8c246ea4b  quang.pham@codeleap.de
+2026-11-26 11:28:25  Create role assignment                                    managedClusters/aks-minij-dev -> roleAssignments/05106255-22d4-8384-a14d-ca9d17375499                 quang.pham@codeleap.de
+2026-11-26 11:28:29  Create role assignment                                    registries/acrminijdev -> roleAssignments/8ec6c7e2-d143-8973-4685-b02ecbcefd1a                        quang.pham@codeleap.de
+2026-11-26 11:30:14  Create or Update Agent Pool                               managedClusters/aks-minij-dev/agentPools/workload                                                     quang.pham@codeleap.de
+2026-11-26 11:33:24  Create/Update User Assigned Identity                      userAssignedIdentities/id-minij-github-dev                                                            quang.pham@codeleap.de
+2026-11-26 11:34:13  Creates or updates a Web Application Firewall Policy      frontdoorWebApplicationFirewallPolicies/wafminijdev                                                   quang.pham@codeleap.de
+2026-11-26 12:06:17  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 12:06:37  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 12:07:11  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 12:15:57  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 12:16:14  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 12:19:47  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 12:20:06  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 12:21:38  List clusterUser credential                               managedClusters/aks-minij-dev                                                                         quang.pham@codeleap.de
+2026-11-26 12:25:05  Get source upload url location for a container registry.  registries/acrminijdev                                                                                quang.pham@codeleap.de
+2026-11-26 12:25:08  Schedule a run against a container registry.              registries/acrminijdev                                                                                quang.pham@codeleap.de
+2026-11-26 12:25:09  Get the log SAS URL for a run.                            registries/acrminijdev/runs/cb1                                                                       quang.pham@codeleap.de
+2026-11-26 12:26:09  Get source upload url location for a container registry.  registries/acrminijdev                                                                                quang.pham@codeleap.de
+2026-11-26 12:26:11  Schedule a run against a container registry.              registries/acrminijdev                                                                                quang.pham@codeleap.de
+2026-11-26 12:26:12  Get the log SAS URL for a run.                            registries/acrminijdev/runs/cb2                                                                       quang.pham@codeleap.de

@@ -1,0 +1,836 @@
+# Attempt 3 of 3: steps 1-6, all passed
+# 2026-11-26 12:19-13:17 (+07). Azure verified, Traefik installed, app deployed, GitHub variables set, smoke test 8/8 PASS.
+# Cleaned copy of raw/deploy-20261126-1219-retry2.log: terminal control codes and spinner text removed. Nothing else changed.
+
+===== 2026-11-26 12:19:22 +07 | context =====
+
+$ az account show --query {subscription:name, user:user.name} -o table
+Subscription    User
+--------------  ----------------------
+Playground      quang.pham@codeleap.de
+
+$ git log -1 --oneline
+e7e8272 (HEAD -> chore/cut-secret-path) docs: move plans to docs/plans and diagrams to docs/diagrams
+
+$ terraform version
+Terraform v1.15.9
+on darwin_arm64
+
+Your version of Terraform is out of date! The latest version
+is 1.17.2. You can update by downloading from https://developer.hashicorp.com/terraform/install
+
+===== 2026-11-26 12:19:27 +07 | 1. infra/azure: applied earlier, verify it matches the code =====
+
+$ terraform -chdir=infra/azure plan -input=false -var-file=vars/dev.tfvars -detailed-exitcode
+Acquiring state lock. This may take a few moments...
+data.azurerm_client_config.current: Reading...
+azurerm_resource_group.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev]
+data.azurerm_client_config.current: Read complete after 0s [id=Y2xpZW50Q29uZmlncy9jbGllbnRJZD0wNGIwNzc5NS04ZGRiLTQ2MWEtYmJlZS0wMmY5ZTFiZjdiNDY7b2JqZWN0SWQ9MWUzYThkZTUtY2I3Yi00NGEwLWFiZDUtZTJjZTZmZjY3ZWQ0O3N1YnNjcmlwdGlvbklkPWE1ZjkzMmQ5LWM3NzMtNGExOC1iYmE0LWQzN2Y4MmY5NzRhMzt0ZW5hbnRJZD01ZjQzMTE0OC0xZTI0LTQ2MDAtYWYwYi1jZGFlZWZmYTYwNDU=]
+azurerm_public_ip.gateway: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Network/publicIPAddresses/pip-minij-gateway-dev]
+azurerm_virtual_network.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Network/virtualNetworks/vnet-minij-dev]
+module.github_identity.azurerm_user_assigned_identity.default: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-minij-github-dev]
+azurerm_container_registry.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerRegistry/registries/acrminijdev]
+azurerm_cdn_frontdoor_profile.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev]
+module.github_identity.azurerm_federated_identity_credential.default: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-minij-github-dev/federatedIdentityCredentials/github-dev]
+azurerm_subnet.aks: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Network/virtualNetworks/vnet-minij-dev/subnets/snet-aks]
+azurerm_cdn_frontdoor_endpoint.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/afdEndpoints/minij-dev]
+azurerm_cdn_frontdoor_origin_group.gateway: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/originGroups/og-gateway]
+azurerm_cdn_frontdoor_firewall_policy.main[0]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Network/frontDoorWebApplicationFirewallPolicies/wafminijdev]
+azurerm_kubernetes_cluster.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev]
+azurerm_cdn_frontdoor_origin.gateway: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/originGroups/og-gateway/origins/gateway]
+azurerm_cdn_frontdoor_security_policy.main[0]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/securityPolicies/waf-default]
+azurerm_cdn_frontdoor_route.default: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/afdEndpoints/minij-dev/routes/default]
+azurerm_role_assignment.aks_network_contributor: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Authorization/roleAssignments/eafe03f5-8765-4880-c311-62c1eee3e235]
+azurerm_role_assignment.kubelet_acr_pull: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerRegistry/registries/acrminijdev/providers/Microsoft.Authorization/roleAssignments/8ec6c7e2-d143-8973-4685-b02ecbcefd1a]
+azurerm_role_assignment.user_aks_cluster_admin: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev/providers/Microsoft.Authorization/roleAssignments/05106255-22d4-8384-a14d-ca9d17375499]
+module.github_identity.azurerm_role_assignment.default["acr_push"]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerRegistry/registries/acrminijdev/providers/Microsoft.Authorization/roleAssignments/ffa6f85f-fa51-e64e-aa2d-b77fc8d4035d]
+module.github_identity.azurerm_role_assignment.default["rg_reader"]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Authorization/roleAssignments/429e7cbc-a0b7-745b-7ac1-60ce26c7d933]
+module.github_identity.azurerm_role_assignment.default["aks_rbac_writer_app"]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev/namespaces/app/providers/Microsoft.Authorization/roleAssignments/169ed625-9c45-54a1-5c81-0db8c246ea4b]
+module.github_identity.azurerm_role_assignment.default["aks_cluster_user"]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev/providers/Microsoft.Authorization/roleAssignments/bf56642f-fc28-16f3-ed7f-4d85b9232dc0]
+azurerm_kubernetes_cluster_node_pool.workload: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev/agentPools/workload]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration and found no differences, so no changes are needed.
+Releasing state lock. This may take a few moments...
+-> infra/azure matches the code (no changes)
+
+$ terraform -chdir=infra/azure state list
+data.azurerm_client_config.current
+azurerm_cdn_frontdoor_endpoint.main
+azurerm_cdn_frontdoor_firewall_policy.main[0]
+azurerm_cdn_frontdoor_origin.gateway
+azurerm_cdn_frontdoor_origin_group.gateway
+azurerm_cdn_frontdoor_profile.main
+azurerm_cdn_frontdoor_route.default
+azurerm_cdn_frontdoor_security_policy.main[0]
+azurerm_container_registry.main
+azurerm_kubernetes_cluster.main
+azurerm_kubernetes_cluster_node_pool.workload
+azurerm_public_ip.gateway
+azurerm_resource_group.main
+azurerm_role_assignment.aks_network_contributor
+azurerm_role_assignment.kubelet_acr_pull
+azurerm_role_assignment.user_aks_cluster_admin
+azurerm_subnet.aks
+azurerm_virtual_network.main
+module.github_identity.azurerm_federated_identity_credential.default
+module.github_identity.azurerm_role_assignment.default["acr_push"]
+module.github_identity.azurerm_role_assignment.default["aks_cluster_user"]
+module.github_identity.azurerm_role_assignment.default["aks_rbac_writer_app"]
+module.github_identity.azurerm_role_assignment.default["rg_reader"]
+module.github_identity.azurerm_user_assigned_identity.default
+
+===== 2026-11-26 12:20:04 +07 | 2. cluster credentials =====
+
+$ az aks get-credentials -g rg-minij-dev -n aks-minij-dev --overwrite-existing
+Merged "aks-minij-dev" as current context in /Users/quangpham/.kube/config
+Converted kubeconfig to use Azure CLI authentication.
+
+$ kubelogin convert-kubeconfig -l azurecli --context aks-minij-dev
+
+$ kubectl get nodes -o wide
+NAME                               STATUS   ROLES    AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION             CONTAINER-RUNTIME
+aks-system-24829946-vmss000000     Ready    <none>   53m   v1.36.5   10.50.0.4     <none>        Ubuntu 24.04.5 LTS   6.8.0-1073-azure (amd64)   containerd://2.3.7-4
+aks-workload-61320775-vmss000000   Ready    <none>   50m   v1.36.5   10.50.0.5     <none>        Ubuntu 24.04.5 LTS   6.8.0-1073-azure (amd64)   containerd://2.3.7-4
+
+===== 2026-11-26 12:20:08 +07 | 3. infra/cluster: Gateway API, Traefik, namespace, RBAC =====
+
+$ terraform -chdir=infra/cluster init -input=false -backend-config=../backends/dev.json
+Initializing the backend...
+
+Initializing provider plugins...
+- terraform.io/builtin/terraform is built in to Terraform
+- Reusing previous version of hashicorp/helm from the dependency lock file
+- Reusing previous version of hashicorp/http from the dependency lock file
+- Reusing previous version of hashicorp/azurerm from the dependency lock file
+- Reusing previous version of hashicorp/kubernetes from the dependency lock file
+- Using previously-installed hashicorp/kubernetes v3.5.0
+- Using previously-installed hashicorp/helm v3.3.0
+- Using previously-installed hashicorp/http v3.6.3
+- Using previously-installed hashicorp/azurerm v5.13.0
+
+Terraform has been successfully initialized!
+
+You may now begin working with Terraform. Try running "terraform plan" to see
+any changes that are required for your infrastructure. All Terraform commands
+should now work.
+
+If you ever set or change modules or backend configuration for Terraform,
+rerun this command to reinitialize your working directory. If you forget, other
+commands will detect it and remind you to do so if necessary.
+
+$ terraform -chdir=infra/cluster plan -input=false -out=/private/tmp/claude-501/-Users-quangpham-Documents-pet-projects-minijourney/574d5d05-9f82-45ba-a10a-0983b151c29e/scratchpad/cluster.tfplan
+Acquiring state lock. This may take a few moments...
+data.terraform_remote_state.azure: Reading...
+data.http.gateway_api_crds: Reading...
+data.http.gateway_api_crds: Read complete after 1s [id=https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml]
+data.terraform_remote_state.azure: Read complete after 4s
+data.azurerm_kubernetes_cluster.main: Reading...
+data.azurerm_kubernetes_cluster.main: Read complete after 2s [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev]
+kubernetes_namespace_v1.app: Refreshing state... [id=app]
+kubernetes_namespace_v1.traefik: Refreshing state... [id=traefik]
+kubernetes_cluster_role_v1.httproute_writer: Refreshing state... [id=httproute-writer]
+kubernetes_manifest.gateway_api["ValidatingAdmissionPolicyBinding/safe-upgrades.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["ValidatingAdmissionPolicy/safe-upgrades.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/referencegrants.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/listenersets.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/gatewayclasses.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/grpcroutes.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/tcproutes.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/backendtlspolicies.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/tlsroutes.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/httproutes.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_service_account_v1.server: Refreshing state... [id=app/server]
+kubernetes_manifest.gateway_api["CustomResourceDefinition/udproutes.gateway.networking.k8s.io"]: Refreshing state...
+kubernetes_limit_range_v1.app_defaults: Refreshing state... [id=app/defaults]
+kubernetes_role_binding_v1.github_crd_writers["httproute-writer"]: Refreshing state... [id=app/github-deploy-httproute-writer]
+kubernetes_manifest.gateway_api["CustomResourceDefinition/gateways.gateway.networking.k8s.io"]: Refreshing state...
+
+Terraform used the selected providers to generate the following execution plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # helm_release.traefik will be created
+  + resource "helm_release" "traefik" {
+      + atomic                     = true
+      + chart                      = "traefik"
+      + cleanup_on_fail            = false
+      + create_namespace           = false
+      + dependency_update          = false
+      + disable_crd_hooks          = false
+      + disable_openapi_validation = false
+      + disable_webhooks           = false
+      + force_update               = false
+      + id                         = (known after apply)
+      + lint                       = false
+      + max_history                = 0
+      + metadata                   = (known after apply)
+      + name                       = "traefik"
+      + namespace                  = "traefik"
+      + pass_credentials           = false
+      + recreate_pods              = false
+      + render_subchart_notes      = true
+      + replace                    = false
+      + repository                 = "https://traefik.github.io/charts"
+      + reset_values               = false
+      + reuse_values               = false
+      + set_wo                     = (write-only attribute)
+      + skip_crds                  = false
+      + status                     = "deployed"
+      + take_ownership             = false
+      + timeout                    = 600
+      + upgrade_install            = true
+      + values                     = [
+          + <<-EOT
+                "deployment":
+                  "replicas": 1
+                "gateway":
+                  "enabled": true
+                  "listeners":
+                    "web":
+                      "namespacePolicy":
+                        "from": "All"
+                "nodeSelector":
+                  "pool": "workload"
+                "ports":
+                  "websecure":
+                    "expose":
+                      "default": false
+                "providers":
+                  "kubernetesGateway":
+                    "enabled": true
+                  "kubernetesIngress":
+                    "enabled": false
+                "resources":
+                  "limits":
+                    "cpu": "500m"
+                    "memory": "256Mi"
+                  "requests":
+                    "cpu": "100m"
+                    "memory": "128Mi"
+                "service":
+                  "annotations":
+                    "service.beta.kubernetes.io/azure-allowed-service-tags": "AzureFrontDoor.Backend"
+                    "service.beta.kubernetes.io/azure-load-balancer-resource-group": "rg-minij-dev"
+                    "service.beta.kubernetes.io/azure-pip-name": "pip-minij-gateway-dev"
+                  "type": "LoadBalancer"
+            EOT,
+        ]
+      + verify                     = false
+      + version                    = "42.1.3"
+      + wait                       = true
+      + wait_for_jobs              = false
+    }
+
+Plan: 1 to add, 0 to change, 0 to destroy.
+
+Saved the plan to: /private/tmp/claude-501/-Users-quangpham-Documents-pet-projects-minijourney/574d5d05-9f82-45ba-a10a-0983b151c29e/scratchpad/cluster.tfplan
+
+To perform exactly these actions, run the following command to apply:
+    terraform apply "/private/tmp/claude-501/-Users-quangpham-Documents-pet-projects-minijourney/574d5d05-9f82-45ba-a10a-0983b151c29e/scratchpad/cluster.tfplan"
+Releasing state lock. This may take a few moments...
+
+$ terraform -chdir=infra/cluster apply -input=false /private/tmp/claude-501/-Users-quangpham-Documents-pet-projects-minijourney/574d5d05-9f82-45ba-a10a-0983b151c29e/scratchpad/cluster.tfplan
+Acquiring state lock. This may take a few moments...
+helm_release.traefik: Creating...
+helm_release.traefik: Still creating... [00m10s elapsed]
+helm_release.traefik: Still creating... [00m20s elapsed]
+helm_release.traefik: Still creating... [00m30s elapsed]
+helm_release.traefik: Still creating... [00m40s elapsed]
+helm_release.traefik: Still creating... [00m50s elapsed]
+helm_release.traefik: Still creating... [01m00s elapsed]
+helm_release.traefik: Creation complete after 1m2s [id=traefik]
+Releasing state lock. This may take a few moments...
+
+Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_namespace = "app"
+frontdoor_endpoint_hostname = "minij-dev-bhgsaqageed6a2gt.z02.azurefd.net"
+gateway_name = "traefik-gateway"
+gateway_namespace = "traefik"
+server_service_account = "server"
+
+$ kubectl -n traefik get svc traefik -o wide
+NAME      TYPE           CLUSTER-IP     EXTERNAL-IP     PORT(S)        AGE   SELECTOR
+traefik   LoadBalancer   10.51.81.212   40.113.98.203   80:30659/TCP   96s   app.kubernetes.io/instance=traefik-traefik,app.kubernetes.io/name=traefik
+
+$ kubectl get gateway -A
+NAMESPACE   NAME              CLASS     ADDRESS         PROGRAMMED   AGE
+traefik     traefik-gateway   traefik   40.113.98.203   True         97s
+
+===== 2026-11-26 12:24:58 +07 | 4. app deploy (ACR build + helm) =====
+
+$ deploy/deploy-local.sh
+==> az acr build server:e7e8272a9420
+Packing source code into tar to upload...
+Uploading archived source code from '/var/folders/z_/q6gnv8591l77ccf_287mfv240000gn/T/build_archive_4cd3b07deecb4d20bd582c8116ff66d3.tar.gz'...
+Sending context (10.470 KiB) to registry: acrminijdev...
+Queued a build with ID: cb1
+Waiting for an agent...
+2026/11/26 05:25:09 Downloading source code...
+2026/11/26 05:25:10 Finished downloading source code
+2026/11/26 05:25:10 Using acb_vol_28380b15-d9ad-429c-9f91-7b252478105e as the home volume
+2026/11/26 05:25:10 Setting up Docker configuration...
+2026/11/26 05:25:11 Successfully set up Docker configuration
+2026/11/26 05:25:11 Logging in to registry: acrminijdev.azurecr.io
+2026/11/26 05:25:12 Successfully logged into acrminijdev.azurecr.io
+2026/11/26 05:25:12 Executing step ID: build. Timeout(sec): 28800, Working directory: '', Network: ''
+2026/11/26 05:25:12 Scanning for dependencies...
+2026/11/26 05:25:12 Successfully scanned dependencies
+2026/11/26 05:25:12 Launching container with name: build
+Sending build context to Docker daemon  48.13kB
+Step 1/16 : FROM node:22-slim AS build
+22-slim: Pulling from library/node
+b1dd3d113aab: Pulling fs layer
+a91b0b7a8766: Pulling fs layer
+39c6e77e2b8a: Pulling fs layer
+f1ba352bd2d9: Pulling fs layer
+6ab344e3c845: Pulling fs layer
+f1ba352bd2d9: Waiting
+6ab344e3c845: Waiting
+a91b0b7a8766: Verifying Checksum
+a91b0b7a8766: Download complete
+b1dd3d113aab: Verifying Checksum
+b1dd3d113aab: Download complete
+f1ba352bd2d9: Verifying Checksum
+f1ba352bd2d9: Download complete
+39c6e77e2b8a: Verifying Checksum
+39c6e77e2b8a: Download complete
+6ab344e3c845: Verifying Checksum
+6ab344e3c845: Download complete
+b1dd3d113aab: Pull complete
+a91b0b7a8766: Pull complete
+39c6e77e2b8a: Pull complete
+f1ba352bd2d9: Pull complete
+6ab344e3c845: Pull complete
+Digest: sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+Status: Downloaded newer image for node:22-slim
+ ---> 98e6ef9c5dee
+Step 2/16 : WORKDIR /src
+ ---> Running in ab7431744e12
+Removing intermediate container ab7431744e12
+ ---> ab4f8a965214
+Step 3/16 : COPY package.json package-lock.json ./
+ ---> 90afb0cb9cef
+Step 4/16 : RUN npm ci
+ ---> Running in b6bd157fdf84
+
+added 52 packages, and audited 53 packages in 3s
+
+19 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm notice
+npm notice New major version of npm available! 10.9.9 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+Removing intermediate container b6bd157fdf84
+ ---> ff3480c7f4fe
+Step 5/16 : COPY tsconfig.json ./
+ ---> 39c9ce5b98c8
+Step 6/16 : COPY src ./src
+ ---> f58805168f45
+Step 7/16 : RUN npm run build && npm prune --omit=dev
+ ---> Running in 90adc3d7debd
+
+> minijourney-server@0.1.0 build
+> tsc -p tsconfig.json
+
+up to date, audited 49 packages in 548ms
+
+19 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+Removing intermediate container 90adc3d7debd
+ ---> af26aff46c79
+Step 8/16 : FROM gcr.io/distroless/nodejs22-debian12:nonroot
+nonroot: Pulling from distroless/nodejs22-debian12
+526604835308: Pulling fs layer
+990a9c434e5e: Pulling fs layer
+ef49c20a7b35: Pulling fs layer
+bf7a4185f015: Pulling fs layer
+2780920e5dbf: Pulling fs layer
+7c12895b777b: Pulling fs layer
+3214acf345c0: Pulling fs layer
+52630fc75a18: Pulling fs layer
+dd64bf2dd177: Pulling fs layer
+b839dfae01f6: Pulling fs layer
+dcaa5a89b0cc: Pulling fs layer
+069d1e267530: Pulling fs layer
+c65bb0c25578: Pulling fs layer
+13724d053e31: Pulling fs layer
+336f6c853c4e: Pulling fs layer
+1e8acdaa2607: Pulling fs layer
+a812c900745e: Pulling fs layer
+b16bb3b2bd07: Pulling fs layer
+723e6b2d8ac8: Pulling fs layer
+bf7a4185f015: Waiting
+2780920e5dbf: Waiting
+7c12895b777b: Waiting
+52630fc75a18: Waiting
+dd64bf2dd177: Waiting
+b839dfae01f6: Waiting
+dcaa5a89b0cc: Waiting
+069d1e267530: Waiting
+c65bb0c25578: Waiting
+13724d053e31: Waiting
+336f6c853c4e: Waiting
+1e8acdaa2607: Waiting
+a812c900745e: Waiting
+b16bb3b2bd07: Waiting
+723e6b2d8ac8: Waiting
+3214acf345c0: Waiting
+990a9c434e5e: Verifying Checksum
+990a9c434e5e: Download complete
+526604835308: Download complete
+526604835308: Pull complete
+990a9c434e5e: Pull complete
+bf7a4185f015: Verifying Checksum
+bf7a4185f015: Download complete
+ef49c20a7b35: Download complete
+2780920e5dbf: Verifying Checksum
+2780920e5dbf: Download complete
+ef49c20a7b35: Pull complete
+bf7a4185f015: Pull complete
+2780920e5dbf: Pull complete
+52630fc75a18: Download complete
+7c12895b777b: Download complete
+7c12895b777b: Pull complete
+3214acf345c0: Download complete
+dd64bf2dd177: Verifying Checksum
+dd64bf2dd177: Download complete
+3214acf345c0: Pull complete
+52630fc75a18: Pull complete
+dd64bf2dd177: Pull complete
+dcaa5a89b0cc: Download complete
+b839dfae01f6: Verifying Checksum
+b839dfae01f6: Download complete
+b839dfae01f6: Pull complete
+dcaa5a89b0cc: Pull complete
+069d1e267530: Verifying Checksum
+069d1e267530: Pull complete
+336f6c853c4e: Verifying Checksum
+336f6c853c4e: Download complete
+c65bb0c25578: Verifying Checksum
+c65bb0c25578: Download complete
+13724d053e31: Verifying Checksum
+13724d053e31: Download complete
+c65bb0c25578: Pull complete
+13724d053e31: Pull complete
+336f6c853c4e: Pull complete
+1e8acdaa2607: Verifying Checksum
+a812c900745e: Verifying Checksum
+a812c900745e: Download complete
+1e8acdaa2607: Pull complete
+a812c900745e: Pull complete
+b16bb3b2bd07: Verifying Checksum
+b16bb3b2bd07: Download complete
+b16bb3b2bd07: Pull complete
+723e6b2d8ac8: Verifying Checksum
+723e6b2d8ac8: Download complete
+723e6b2d8ac8: Pull complete
+Digest: sha256:13593b7570658e8477de39e2f4a1dd25db2f836d68a0ba771251572d23bb4f8e
+Status: Downloaded newer image for gcr.io/distroless/nodejs22-debian12:nonroot
+ ---> 0328f6836bb0
+Step 9/16 : WORKDIR /app
+ ---> Running in 9d41cf2b976f
+Removing intermediate container 9d41cf2b976f
+ ---> 25b807286d70
+Step 10/16 : ENV NODE_ENV=production PORT=8080
+ ---> Running in b8a567a8e767
+Removing intermediate container b8a567a8e767
+ ---> 04d236ea087d
+Step 11/16 : COPY --from=build /src/package.json ./
+ ---> 204f81c9ec03
+Step 12/16 : COPY --from=build /src/node_modules ./node_modules
+ ---> 9bd6712e5961
+Step 13/16 : COPY --from=build /src/dist ./dist
+ ---> 962bc598b6b3
+Step 14/16 : EXPOSE 8080
+ ---> Running in ca45905250c7
+Removing intermediate container ca45905250c7
+ ---> 3daefad2ef8a
+Step 15/16 : USER 65532:65532
+ ---> Running in f4b6a2d0e530
+Removing intermediate container f4b6a2d0e530
+ ---> e755f3a6ae9d
+Step 16/16 : CMD ["dist/server.js"]
+ ---> Running in 2c7ab5a27aee
+Removing intermediate container 2c7ab5a27aee
+ ---> 8a4938bce405
+Successfully built 8a4938bce405
+Successfully tagged acrminijdev.azurecr.io/minijourney/server:e7e8272a9420
+2026/11/26 05:25:50 Successfully executed container: build
+2026/11/26 05:25:50 Executing step ID: push. Timeout(sec): 3600, Working directory: '', Network: ''
+2026/11/26 05:25:50 Pushing image: acrminijdev.azurecr.io/minijourney/server:e7e8272a9420, attempt 1
+The push refers to repository [acrminijdev.azurecr.io/minijourney/server]
+680a68c1906f: Preparing
+a180cf117ce0: Preparing
+3f1a8f581158: Preparing
+76f83ed35dfc: Preparing
+856705921c9a: Preparing
+7095412417d2: Preparing
+c3abae442368: Preparing
+6819a1af097d: Preparing
+2401c5ea32a7: Preparing
+51ad86252c68: Preparing
+bd29502adf19: Preparing
+33b37ab0b090: Preparing
+6e7fbcf090d0: Preparing
+ad51d0769d16: Preparing
+4cde6b0bb6f5: Preparing
+bd3cdfae1d3f: Preparing
+6f1cdceb6a31: Preparing
+af5aa97ebe6c: Preparing
+4d049f83d9cf: Preparing
+114dde0fefeb: Preparing
+4840c7c54023: Preparing
+8fa10c0194df: Preparing
+a33ba213ad26: Preparing
+7095412417d2: Waiting
+c3abae442368: Waiting
+6819a1af097d: Waiting
+2401c5ea32a7: Waiting
+51ad86252c68: Waiting
+bd29502adf19: Waiting
+33b37ab0b090: Waiting
+6e7fbcf090d0: Waiting
+ad51d0769d16: Waiting
+4cde6b0bb6f5: Waiting
+bd3cdfae1d3f: Waiting
+6f1cdceb6a31: Waiting
+af5aa97ebe6c: Waiting
+4d049f83d9cf: Waiting
+114dde0fefeb: Waiting
+4840c7c54023: Waiting
+8fa10c0194df: Waiting
+a33ba213ad26: Waiting
+76f83ed35dfc: Pushed
+680a68c1906f: Pushed
+3f1a8f581158: Pushed
+a180cf117ce0: Pushed
+7095412417d2: Pushed
+c3abae442368: Pushed
+856705921c9a: Pushed
+2401c5ea32a7: Pushed
+51ad86252c68: Pushed
+6819a1af097d: Pushed
+bd29502adf19: Pushed
+6e7fbcf090d0: Pushed
+33b37ab0b090: Pushed
+ad51d0769d16: Pushed
+4cde6b0bb6f5: Pushed
+af5aa97ebe6c: Pushed
+bd3cdfae1d3f: Pushed
+6f1cdceb6a31: Pushed
+4d049f83d9cf: Pushed
+114dde0fefeb: Pushed
+4840c7c54023: Pushed
+8fa10c0194df: Pushed
+a33ba213ad26: Pushed
+e7e8272a9420: digest: sha256:8b7da607640f94ebe40cff0da6e09cf37cb4e57d9278693fd9e2e2ca12399253 size: 5114
+2026/11/26 05:26:01 Successfully pushed image: acrminijdev.azurecr.io/minijourney/server:e7e8272a9420
+2026/11/26 05:26:01 Step ID: build marked as successful (elapsed time in seconds: 38.143461)
+2026/11/26 05:26:01 Populating digests for step ID: build...
+2026/11/26 05:26:02 Successfully populated digests for step ID: build
+2026/11/26 05:26:02 Step ID: push marked as successful (elapsed time in seconds: 10.759897)
+2026/11/26 05:26:02 The following dependencies were found:
+2026/11/26 05:26:02 
+- image:
+    registry: acrminijdev.azurecr.io
+    repository: minijourney/server
+    tag: e7e8272a9420
+    digest: sha256:8b7da607640f94ebe40cff0da6e09cf37cb4e57d9278693fd9e2e2ca12399253
+  runtime-dependency:
+    registry: gcr.io
+    repository: distroless/nodejs22-debian12
+    tag: nonroot
+    digest: sha256:13593b7570658e8477de39e2f4a1dd25db2f836d68a0ba771251572d23bb4f8e
+  buildtime-dependency:
+  - registry: registry.hub.docker.com
+    repository: library/node
+    tag: 22-slim
+    digest: sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+  git: {}
+
+Run ID: cb1 was successful after 54s
+==> az acr build client:e7e8272a9420
+Packing source code into tar to upload...
+Uploading archived source code from '/var/folders/z_/q6gnv8591l77ccf_287mfv240000gn/T/build_archive_9d0d0e8e2aec46198ccd60b8a9758967.tar.gz'...
+Sending context (12.533 KiB) to registry: acrminijdev...
+Queued a build with ID: cb2
+Waiting for an agent...
+2026/11/26 05:26:12 Downloading source code...
+2026/11/26 05:26:13 Finished downloading source code
+2026/11/26 05:26:13 Using acb_vol_8655e250-cc9f-413f-8b06-a81404653989 as the home volume
+2026/11/26 05:26:13 Setting up Docker configuration...
+2026/11/26 05:26:14 Successfully set up Docker configuration
+2026/11/26 05:26:14 Logging in to registry: acrminijdev.azurecr.io
+2026/11/26 05:26:14 Successfully logged into acrminijdev.azurecr.io
+2026/11/26 05:26:14 Executing step ID: build. Timeout(sec): 28800, Working directory: '', Network: ''
+2026/11/26 05:26:14 Scanning for dependencies...
+2026/11/26 05:26:15 Successfully scanned dependencies
+2026/11/26 05:26:15 Launching container with name: build
+Sending build context to Docker daemon  62.98kB
+Step 1/10 : FROM node:22-slim AS build
+22-slim: Pulling from library/node
+b1dd3d113aab: Pulling fs layer
+a91b0b7a8766: Pulling fs layer
+39c6e77e2b8a: Pulling fs layer
+f1ba352bd2d9: Pulling fs layer
+6ab344e3c845: Pulling fs layer
+f1ba352bd2d9: Waiting
+6ab344e3c845: Waiting
+a91b0b7a8766: Verifying Checksum
+a91b0b7a8766: Download complete
+b1dd3d113aab: Verifying Checksum
+b1dd3d113aab: Download complete
+f1ba352bd2d9: Verifying Checksum
+f1ba352bd2d9: Download complete
+39c6e77e2b8a: Verifying Checksum
+39c6e77e2b8a: Download complete
+6ab344e3c845: Verifying Checksum
+6ab344e3c845: Download complete
+b1dd3d113aab: Pull complete
+a91b0b7a8766: Pull complete
+39c6e77e2b8a: Pull complete
+f1ba352bd2d9: Pull complete
+6ab344e3c845: Pull complete
+Digest: sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+Status: Downloaded newer image for node:22-slim
+ ---> 98e6ef9c5dee
+Step 2/10 : WORKDIR /src
+ ---> Running in f1ca870bb5ed
+Removing intermediate container f1ca870bb5ed
+ ---> 373442fc1ab0
+Step 3/10 : COPY package.json package-lock.json ./
+ ---> 2fcb9ca57b4c
+Step 4/10 : RUN npm ci
+ ---> Running in 8ff27f2e9638
+
+added 24 packages, and audited 25 packages in 2s
+
+8 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm notice
+npm notice New major version of npm available! 10.9.9 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+Removing intermediate container 8ff27f2e9638
+ ---> 03b317eb93f5
+Step 5/10 : COPY . .
+ ---> ead2500b1af5
+Step 6/10 : RUN npm run build
+ ---> Running in 64528b45e735
+
+> minijourney-client@0.1.0 build
+> tsc -b && vite build
+
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 16 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.46 kB │ gzip:  0.29 kB
+dist/assets/index-cVAQDuJB.css    1.35 kB │ gzip:  0.61 kB
+dist/assets/index-W_CyfSds.js   220.76 kB │ gzip: 69.11 kB
+
+✓ built in 181ms
+Removing intermediate container 64528b45e735
+ ---> 98b364ba9b2f
+Step 7/10 : FROM nginxinc/nginx-unprivileged:stable-alpine
+stable-alpine: Pulling from nginxinc/nginx-unprivileged
+e2de96513ba9: Pulling fs layer
+618365c07317: Pulling fs layer
+a13df183ba7f: Pulling fs layer
+a13b50162360: Pulling fs layer
+0513567031b1: Pulling fs layer
+3cbf0502908f: Pulling fs layer
+511976c6ab3d: Pulling fs layer
+911bd3a49d26: Pulling fs layer
+ff3fbed5e913: Pulling fs layer
+3cbf0502908f: Waiting
+a13b50162360: Waiting
+0513567031b1: Waiting
+511976c6ab3d: Waiting
+911bd3a49d26: Waiting
+ff3fbed5e913: Waiting
+a13df183ba7f: Verifying Checksum
+a13df183ba7f: Download complete
+e2de96513ba9: Verifying Checksum
+e2de96513ba9: Download complete
+618365c07317: Verifying Checksum
+618365c07317: Download complete
+e2de96513ba9: Pull complete
+a13b50162360: Verifying Checksum
+a13b50162360: Download complete
+0513567031b1: Download complete
+3cbf0502908f: Verifying Checksum
+3cbf0502908f: Download complete
+618365c07317: Pull complete
+511976c6ab3d: Verifying Checksum
+511976c6ab3d: Download complete
+a13df183ba7f: Pull complete
+911bd3a49d26: Verifying Checksum
+911bd3a49d26: Download complete
+ff3fbed5e913: Verifying Checksum
+ff3fbed5e913: Download complete
+a13b50162360: Pull complete
+0513567031b1: Pull complete
+3cbf0502908f: Pull complete
+511976c6ab3d: Pull complete
+911bd3a49d26: Pull complete
+ff3fbed5e913: Pull complete
+Digest: sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+Status: Downloaded newer image for nginxinc/nginx-unprivileged:stable-alpine
+ ---> b252f703bfef
+Step 8/10 : COPY nginx.conf /etc/nginx/conf.d/default.conf
+ ---> 6c1dfe5c1749
+Step 9/10 : COPY --from=build /src/dist /usr/share/nginx/html
+ ---> 1580a2b833a7
+Step 10/10 : EXPOSE 8080
+ ---> Running in bec1ea0e055a
+Removing intermediate container bec1ea0e055a
+ ---> aef5ae8ba663
+Successfully built aef5ae8ba663
+Successfully tagged acrminijdev.azurecr.io/minijourney/client:e7e8272a9420
+2026/11/26 05:26:37 Successfully executed container: build
+2026/11/26 05:26:37 Executing step ID: push. Timeout(sec): 3600, Working directory: '', Network: ''
+2026/11/26 05:26:37 Pushing image: acrminijdev.azurecr.io/minijourney/client:e7e8272a9420, attempt 1
+The push refers to repository [acrminijdev.azurecr.io/minijourney/client]
+56fa5ca2e96b: Preparing
+bba8cee872f0: Preparing
+901452d45798: Preparing
+00052d18c950: Preparing
+76d28e61993f: Preparing
+f3ab0add3da3: Preparing
+f3fc23f90da4: Preparing
+2905b9963ff3: Preparing
+ea99b346cd2f: Preparing
+b8edda8641ac: Preparing
+74d97c428c51: Preparing
+f3ab0add3da3: Waiting
+f3fc23f90da4: Waiting
+2905b9963ff3: Waiting
+ea99b346cd2f: Waiting
+b8edda8641ac: Waiting
+74d97c428c51: Waiting
+56fa5ca2e96b: Pushed
+76d28e61993f: Pushed
+00052d18c950: Pushed
+bba8cee872f0: Pushed
+f3fc23f90da4: Pushed
+2905b9963ff3: Pushed
+ea99b346cd2f: Pushed
+f3ab0add3da3: Pushed
+b8edda8641ac: Pushed
+74d97c428c51: Pushed
+901452d45798: Pushed
+e7e8272a9420: digest: sha256:c4223de99cb3160751e0775ba29142b0a3b72e85f62f2c16bc5957468315d74a size: 2613
+2026/11/26 05:26:42 Successfully pushed image: acrminijdev.azurecr.io/minijourney/client:e7e8272a9420
+2026/11/26 05:26:42 Step ID: build marked as successful (elapsed time in seconds: 22.398832)
+2026/11/26 05:26:42 Populating digests for step ID: build...
+2026/11/26 05:26:44 Successfully populated digests for step ID: build
+2026/11/26 05:26:44 Step ID: push marked as successful (elapsed time in seconds: 5.331605)
+2026/11/26 05:26:44 The following dependencies were found:
+2026/11/26 05:26:44 
+- image:
+    registry: acrminijdev.azurecr.io
+    repository: minijourney/client
+    tag: e7e8272a9420
+    digest: sha256:c4223de99cb3160751e0775ba29142b0a3b72e85f62f2c16bc5957468315d74a
+  runtime-dependency:
+    registry: registry.hub.docker.com
+    repository: nginxinc/nginx-unprivileged
+    tag: stable-alpine
+    digest: sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+  buildtime-dependency:
+  - registry: registry.hub.docker.com
+    repository: library/node
+    tag: 22-slim
+    digest: sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+  git: {}
+
+Run ID: cb2 was successful after 33s
+==> helm upgrade --install app (tag e7e8272a9420)
+Flag --atomic has been deprecated, use --rollback-on-failure instead
+Release "app" does not exist. Installing it now.
+NAME: app
+LAST DEPLOYED: Thu Nov 26 13:14:33 2026
+NAMESPACE: app
+STATUS: deployed
+REVISION: 1
+DESCRIPTION: Install complete
+TEST SUITE: None
+NOTES:
+Deployed app (server e7e8272a9420, client e7e8272a9420) to namespace app.
+Traffic only reaches it through Front Door (X-Azure-FDID must equal a5af9cef-c993-4be2-8e66-e1bbc9c321bd).
+==> Done. Check: https://minij-dev-bhgsaqageed6a2gt.z02.azurefd.net/
+
+$ kubectl -n app get pods,svc,httproute -o wide
+NAME                              READY   STATUS    RESTARTS   AGE   IP             NODE                               NOMINATED NODE   READINESS GATES
+pod/app-client-84996ddc6d-cp6gt   1/1     Running   0          13s   10.244.1.178   aks-workload-61320775-vmss000000   <none>           <none>
+pod/app-server-5778bb95fd-fgs5k   1/1     Running   0          13s   10.244.1.174   aks-workload-61320775-vmss000000   <none>           <none>
+
+NAME                 TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE   SELECTOR
+service/app-client   ClusterIP   10.51.59.78    <none>        80/TCP    14s   app.kubernetes.io/instance=app,app.kubernetes.io/name=client
+service/app-server   ClusterIP   10.51.39.216   <none>        80/TCP    14s   app.kubernetes.io/instance=app,app.kubernetes.io/name=server
+
+NAME                                      HOSTNAMES   AGE
+httproute.gateway.networking.k8s.io/app               13s
+
+===== 2026-11-26 13:15:11 +07 | 5. GitHub environment variables =====
+
+$ infra/scripts/set-github-vars.sh quang-pham-codeleap/minijourney
+==> Target: quang-pham-codeleap/minijourney, environment 'dev'
+✓ Updated variable AZURE_CLIENT_ID for quang-pham-codeleap/minijourney environment dev
+    set AZURE_CLIENT_ID
+✓ Updated variable AZURE_TENANT_ID for quang-pham-codeleap/minijourney environment dev
+    set AZURE_TENANT_ID
+✓ Updated variable AZURE_SUBSCRIPTION_ID for quang-pham-codeleap/minijourney environment dev
+    set AZURE_SUBSCRIPTION_ID
+✓ Updated variable ACR_NAME for quang-pham-codeleap/minijourney environment dev
+    set ACR_NAME
+✓ Updated variable ACR_LOGIN_SERVER for quang-pham-codeleap/minijourney environment dev
+    set ACR_LOGIN_SERVER
+✓ Updated variable AKS_NAME for quang-pham-codeleap/minijourney environment dev
+    set AKS_NAME
+✓ Updated variable AKS_RESOURCE_GROUP for quang-pham-codeleap/minijourney environment dev
+    set AKS_RESOURCE_GROUP
+✓ Updated variable FRONTDOOR_ID for quang-pham-codeleap/minijourney environment dev
+    set FRONTDOOR_ID
+✓ Updated variable FRONTDOOR_HOSTNAME for quang-pham-codeleap/minijourney environment dev
+    set FRONTDOOR_HOSTNAME
+==> OIDC subject: repo:quang-pham-codeleap@173035195/minijourney@1454223792:environment:dev (default template)
+
+===== 2026-11-26 13:16:25 +07 | 6. smoke test =====
+
+$ infra/scripts/smoke.sh
+1. SPA over HTTPS, http redirects
+  PASS GET https://minij-dev-bhgsaqageed6a2gt.z02.azurefd.net/ -> 200
+  PASS http -> https://minij-dev-bhgsaqageed6a2gt.z02.azurefd.net/
+  PASS deep link -> 200
+2. /api/hello
+  PASS {"message":"Hello from minijourney","version":"e7e8272a9420"}
+4. Direct access to the gateway PIP is blocked (NSG)
+  PASS http://minij-gw-dev.westeurope.cloudapp.azure.com/ did not connect
+5. In-cluster request without X-Azure-FDID -> 404
+  PASS Traefik returned 404
+7. GitHub identity cannot write outside namespace app
+  PASS can-i create deployments -n default: no
+  PASS can-i create httproutes -n app: yes
+
+All checks passed.
+
+===== 2026-11-26 13:17:04 +07 | done (smoke.sh exit code 0) =====
+

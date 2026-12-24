@@ -1,0 +1,680 @@
+# Attempt 1 of 3: steps 1-3, stopped at Traefik install
+# 2026-11-26 12:05-12:11 (+07). Azure verified (no changes), credentials OK, 18 of 19 in-cluster resources created; helm timed out downloading the API schema.
+# Cleaned copy of raw/deploy-20261126-1205.log: terminal control codes and spinner text removed, Gateway API CRD schemas shortened. Nothing else changed.
+
+===== 2026-11-26 12:05:52 +07 | context =====
+
+$ az account show --query {subscription:name, user:user.name} -o table
+Subscription    User
+--------------  ----------------------
+Playground      quang.pham@codeleap.de
+
+$ git log -1 --oneline
+e7e8272 (HEAD -> chore/cut-secret-path) docs: move plans to docs/plans and diagrams to docs/diagrams
+
+$ terraform version
+Terraform v1.15.9
+on darwin_arm64
+
+Your version of Terraform is out of date! The latest version
+is 1.17.2. You can update by downloading from https://developer.hashicorp.com/terraform/install
+
+===== 2026-11-26 12:05:58 +07 | 1. infra/azure: applied earlier, verify it matches the code =====
+
+$ terraform -chdir=infra/azure plan -input=false -var-file=vars/dev.tfvars -detailed-exitcode
+Acquiring state lock. This may take a few moments...
+data.azurerm_client_config.current: Reading...
+azurerm_resource_group.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev]
+data.azurerm_client_config.current: Read complete after 0s [id=Y2xpZW50Q29uZmlncy9jbGllbnRJZD0wNGIwNzc5NS04ZGRiLTQ2MWEtYmJlZS0wMmY5ZTFiZjdiNDY7b2JqZWN0SWQ9MWUzYThkZTUtY2I3Yi00NGEwLWFiZDUtZTJjZTZmZjY3ZWQ0O3N1YnNjcmlwdGlvbklkPWE1ZjkzMmQ5LWM3NzMtNGExOC1iYmE0LWQzN2Y4MmY5NzRhMzt0ZW5hbnRJZD01ZjQzMTE0OC0xZTI0LTQ2MDAtYWYwYi1jZGFlZWZmYTYwNDU=]
+azurerm_cdn_frontdoor_profile.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev]
+module.github_identity.azurerm_user_assigned_identity.default: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-minij-github-dev]
+azurerm_virtual_network.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Network/virtualNetworks/vnet-minij-dev]
+azurerm_container_registry.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerRegistry/registries/acrminijdev]
+azurerm_public_ip.gateway: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Network/publicIPAddresses/pip-minij-gateway-dev]
+azurerm_cdn_frontdoor_endpoint.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/afdEndpoints/minij-dev]
+azurerm_cdn_frontdoor_origin_group.gateway: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/originGroups/og-gateway]
+azurerm_cdn_frontdoor_firewall_policy.main[0]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Network/frontDoorWebApplicationFirewallPolicies/wafminijdev]
+azurerm_subnet.aks: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Network/virtualNetworks/vnet-minij-dev/subnets/snet-aks]
+module.github_identity.azurerm_federated_identity_credential.default: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-minij-github-dev/federatedIdentityCredentials/github-dev]
+azurerm_cdn_frontdoor_origin.gateway: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/originGroups/og-gateway/origins/gateway]
+azurerm_kubernetes_cluster.main: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev]
+azurerm_cdn_frontdoor_security_policy.main[0]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/securityPolicies/waf-default]
+azurerm_cdn_frontdoor_route.default: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Cdn/profiles/afd-minij-dev/afdEndpoints/minij-dev/routes/default]
+azurerm_role_assignment.kubelet_acr_pull: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerRegistry/registries/acrminijdev/providers/Microsoft.Authorization/roleAssignments/8ec6c7e2-d143-8973-4685-b02ecbcefd1a]
+azurerm_role_assignment.user_aks_cluster_admin: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev/providers/Microsoft.Authorization/roleAssignments/05106255-22d4-8384-a14d-ca9d17375499]
+azurerm_role_assignment.aks_network_contributor: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Authorization/roleAssignments/eafe03f5-8765-4880-c311-62c1eee3e235]
+module.github_identity.azurerm_role_assignment.default["aks_cluster_user"]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev/providers/Microsoft.Authorization/roleAssignments/bf56642f-fc28-16f3-ed7f-4d85b9232dc0]
+module.github_identity.azurerm_role_assignment.default["acr_push"]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerRegistry/registries/acrminijdev/providers/Microsoft.Authorization/roleAssignments/ffa6f85f-fa51-e64e-aa2d-b77fc8d4035d]
+module.github_identity.azurerm_role_assignment.default["rg_reader"]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.Authorization/roleAssignments/429e7cbc-a0b7-745b-7ac1-60ce26c7d933]
+module.github_identity.azurerm_role_assignment.default["aks_rbac_writer_app"]: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev/namespaces/app/providers/Microsoft.Authorization/roleAssignments/169ed625-9c45-54a1-5c81-0db8c246ea4b]
+azurerm_kubernetes_cluster_node_pool.workload: Refreshing state... [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev/agentPools/workload]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration and found no differences, so no changes are needed.
+Releasing state lock. This may take a few moments...
+-> infra/azure matches the code (no changes)
+
+$ terraform -chdir=infra/azure state list
+data.azurerm_client_config.current
+azurerm_cdn_frontdoor_endpoint.main
+azurerm_cdn_frontdoor_firewall_policy.main[0]
+azurerm_cdn_frontdoor_origin.gateway
+azurerm_cdn_frontdoor_origin_group.gateway
+azurerm_cdn_frontdoor_profile.main
+azurerm_cdn_frontdoor_route.default
+azurerm_cdn_frontdoor_security_policy.main[0]
+azurerm_container_registry.main
+azurerm_kubernetes_cluster.main
+azurerm_kubernetes_cluster_node_pool.workload
+azurerm_public_ip.gateway
+azurerm_resource_group.main
+azurerm_role_assignment.aks_network_contributor
+azurerm_role_assignment.kubelet_acr_pull
+azurerm_role_assignment.user_aks_cluster_admin
+azurerm_subnet.aks
+azurerm_virtual_network.main
+module.github_identity.azurerm_federated_identity_credential.default
+module.github_identity.azurerm_role_assignment.default["acr_push"]
+module.github_identity.azurerm_role_assignment.default["aks_cluster_user"]
+module.github_identity.azurerm_role_assignment.default["aks_rbac_writer_app"]
+module.github_identity.azurerm_role_assignment.default["rg_reader"]
+module.github_identity.azurerm_user_assigned_identity.default
+
+===== 2026-11-26 12:06:36 +07 | 2. cluster credentials =====
+
+$ az aks get-credentials -g rg-minij-dev -n aks-minij-dev --overwrite-existing
+Merged "aks-minij-dev" as current context in /Users/quangpham/.kube/config
+Converted kubeconfig to use Azure CLI authentication.
+
+$ kubelogin convert-kubeconfig -l azurecli --context aks-minij-dev
+
+$ kubectl get nodes -o wide
+NAME                               STATUS   ROLES    AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION             CONTAINER-RUNTIME
+aks-system-24829946-vmss000000     Ready    <none>   39m   v1.36.5   10.50.0.4     <none>        Ubuntu 24.04.5 LTS   6.8.0-1073-azure (amd64)   containerd://2.3.7-4
+aks-workload-61320775-vmss000000   Ready    <none>   37m   v1.36.5   10.50.0.5     <none>        Ubuntu 24.04.5 LTS   6.8.0-1073-azure (amd64)   containerd://2.3.7-4
+
+===== 2026-11-26 12:06:41 +07 | 3. infra/cluster: Gateway API, Traefik, namespace, RBAC =====
+
+$ terraform -chdir=infra/cluster init -input=false -backend-config=../backends/dev.json
+Initializing the backend...
+
+Initializing provider plugins...
+- terraform.io/builtin/terraform is built in to Terraform
+- Reusing previous version of hashicorp/azurerm from the dependency lock file
+- Reusing previous version of hashicorp/kubernetes from the dependency lock file
+- Reusing previous version of hashicorp/helm from the dependency lock file
+- Reusing previous version of hashicorp/http from the dependency lock file
+- Using previously-installed hashicorp/helm v3.3.0
+- Using previously-installed hashicorp/http v3.6.3
+- Using previously-installed hashicorp/azurerm v5.13.0
+- Using previously-installed hashicorp/kubernetes v3.5.0
+
+Terraform has been successfully initialized!
+
+You may now begin working with Terraform. Try running "terraform plan" to see
+any changes that are required for your infrastructure. All Terraform commands
+should now work.
+
+If you ever set or change modules or backend configuration for Terraform,
+rerun this command to reinitialize your working directory. If you forget, other
+commands will detect it and remind you to do so if necessary.
+
+$ terraform -chdir=infra/cluster plan -input=false -out=/private/tmp/claude-501/-Users-quangpham-Documents-pet-projects-minijourney/574d5d05-9f82-45ba-a10a-0983b151c29e/scratchpad/cluster.tfplan
+Acquiring state lock. This may take a few moments...
+data.terraform_remote_state.azure: Reading...
+data.http.gateway_api_crds: Reading...
+data.http.gateway_api_crds: Read complete after 1s [id=https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml]
+data.terraform_remote_state.azure: Read complete after 2s
+data.azurerm_kubernetes_cluster.main: Reading...
+data.azurerm_kubernetes_cluster.main: Read complete after 3s [id=/subscriptions/a5f932d9-c773-4a18-bba4-d37f82f974a3/resourceGroups/rg-minij-dev/providers/Microsoft.ContainerService/managedClusters/aks-minij-dev]
+
+Terraform used the selected providers to generate the following execution plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # helm_release.traefik will be created
+  + resource "helm_release" "traefik" {
+      + atomic                     = true
+      + chart                      = "traefik"
+      + cleanup_on_fail            = false
+      + create_namespace           = false
+      + dependency_update          = false
+      + disable_crd_hooks          = false
+      + disable_openapi_validation = false
+      + disable_webhooks           = false
+      + force_update               = false
+      + id                         = (known after apply)
+      + lint                       = false
+      + max_history                = 0
+      + metadata                   = (known after apply)
+      + name                       = "traefik"
+      + namespace                  = "traefik"
+      + pass_credentials           = false
+      + recreate_pods              = false
+      + render_subchart_notes      = true
+      + replace                    = false
+      + repository                 = "https://traefik.github.io/charts"
+      + reset_values               = false
+      + reuse_values               = false
+      + set_wo                     = (write-only attribute)
+      + skip_crds                  = false
+      + status                     = "deployed"
+      + take_ownership             = false
+      + timeout                    = 600
+      + upgrade_install            = true
+      + values                     = [
+          + <<-EOT
+                "deployment":
+                  "replicas": 1
+                "gateway":
+                  "enabled": true
+                  "listeners":
+                    "web":
+                      "namespacePolicy":
+                        "from": "All"
+                "nodeSelector":
+                  "pool": "workload"
+                "ports":
+                  "websecure":
+                    "expose":
+                      "default": false
+                "providers":
+                  "kubernetesGateway":
+                    "enabled": true
+                  "kubernetesIngress":
+                    "enabled": false
+                "resources":
+                  "limits":
+                    "cpu": "500m"
+                    "memory": "256Mi"
+                  "requests":
+                    "cpu": "100m"
+                    "memory": "128Mi"
+                "service":
+                  "annotations":
+                    "service.beta.kubernetes.io/azure-allowed-service-tags": "AzureFrontDoor.Backend"
+                    "service.beta.kubernetes.io/azure-load-balancer-resource-group": "rg-minij-dev"
+                    "service.beta.kubernetes.io/azure-pip-name": "pip-minij-gateway-dev"
+                  "type": "LoadBalancer"
+            EOT,
+        ]
+      + verify                     = false
+      + version                    = "42.1.3"
+      + wait                       = true
+      + wait_for_jobs              = false
+    }
+
+  # kubernetes_cluster_role_v1.httproute_writer will be created
+  + resource "kubernetes_cluster_role_v1" "httproute_writer" {
+      + id = (known after apply)
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "httproute-writer"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+
+      + rule {
+          + api_groups = [
+              + "gateway.networking.k8s.io",
+            ]
+          + resources  = [
+              + "httproutes",
+            ]
+          + verbs      = [
+              + "*",
+            ]
+        }
+    }
+
+  # kubernetes_limit_range_v1.app_defaults will be created
+  + resource "kubernetes_limit_range_v1" "app_defaults" {
+      + id = (known after apply)
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "defaults"
+          + namespace        = "app"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+
+      + spec {
+          + limit {
+              + default_request = {
+                  + "cpu"    = "50m"
+                  + "memory" = "64Mi"
+                }
+              + type            = "Container"
+            }
+        }
+    }
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/backendtlspolicies.gateway.networking.k8s.io"] will be created
+      ... (3212 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/gatewayclasses.gateway.networking.k8s.io"] will be created
+      ... (1409 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/gateways.gateway.networking.k8s.io"] will be created
+      ... (7989 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/grpcroutes.gateway.networking.k8s.io"] will be created
+      ... (4794 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/httproutes.gateway.networking.k8s.io"] will be created
+      ... (15868 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/listenersets.gateway.networking.k8s.io"] will be created
+      ... (1926 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/referencegrants.gateway.networking.k8s.io"] will be created
+      ... (939 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/tcproutes.gateway.networking.k8s.io"] will be created
+      ... (3020 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/tlsroutes.gateway.networking.k8s.io"] will be created
+      ... (4909 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["CustomResourceDefinition/udproutes.gateway.networking.k8s.io"] will be created
+      ... (3020 lines of CustomResourceDefinition schema shortened here; full text in raw/deploy-20261126-1205.log)
+
+  # kubernetes_manifest.gateway_api["ValidatingAdmissionPolicy/safe-upgrades.gateway.networking.k8s.io"] will be created
+  + resource "kubernetes_manifest" "gateway_api" {
+      + manifest = {
+          + apiVersion = "admissionregistration.k8s.io/v1"
+          + kind       = "ValidatingAdmissionPolicy"
+          + metadata   = {
+              + annotations = {
+                  + "gateway.networking.k8s.io/bundle-version" = "v1.6.1"
+                  + "gateway.networking.k8s.io/channel"        = "standard"
+                }
+              + name        = "safe-upgrades.gateway.networking.k8s.io"
+            }
+          + spec       = {
+              + failurePolicy    = "Fail"
+              + matchConstraints = {
+                  + resourceRules = [
+                      + {
+                          + apiGroups   = [
+                              + "apiextensions.k8s.io",
+                            ]
+                          + apiVersions = [
+                              + "v1",
+                            ]
+                          + operations  = [
+                              + "CREATE",
+                              + "UPDATE",
+                            ]
+                          + resources   = [
+                              + "*",
+                            ]
+                        },
+                    ]
+                }
+              + validations      = [
+                  + {
+                      + expression = "object.spec.group != 'gateway.networking.k8s.io' || oldObject == null || ( has(object.metadata.annotations) && object.metadata.annotations.exists(k, k == 'gateway.networking.k8s.io/channel') && object.metadata.annotations['gateway.networking.k8s.io/channel'] == 'standard' ) || ( oldObject != null && has(oldObject.metadata.annotations) && oldObject.metadata.annotations.exists(k, k == 'gateway.networking.k8s.io/channel') && oldObject.metadata.annotations['gateway.networking.k8s.io/channel'] == 'experimental' )"
+                      + message    = "Installing experimental CRDs on top of standard channel CRDs is prohibited by default. Uninstall ValidatingAdmissionPolicy safe-upgrades.gateway.networking.k8s.io to install experimental CRDs on top of standard channel CRDs."
+                      + reason     = "Invalid"
+                    },
+                  + {
+                      + expression = "object.spec.group != 'gateway.networking.k8s.io' || (has(object.metadata.annotations) && object.metadata.annotations.exists(k, k == 'gateway.networking.k8s.io/bundle-version') && ( matches(object.metadata.annotations['gateway.networking.k8s.io/bundle-version'], '-(rc)') || ( !matches(object.metadata.annotations['gateway.networking.k8s.io/bundle-version'], 'v1.[0-5].\\\\d+') && !matches(object.metadata.annotations['gateway.networking.k8s.io/bundle-version'], 'v0') ) ))"
+                      + message    = "Installing CRDs with version before v1.5.0 is prohibited by default. Uninstall ValidatingAdmissionPolicy safe-upgrades.gateway.networking.k8s.io to install older versions."
+                      + reason     = "Invalid"
+                    },
+                ]
+            }
+        }
+      + object   = {
+          + apiVersion = "admissionregistration.k8s.io/v1"
+          + kind       = "ValidatingAdmissionPolicy"
+          + metadata   = {
+              + annotations                = (known after apply)
+              + creationTimestamp          = (known after apply)
+              + deletionGracePeriodSeconds = (known after apply)
+              + deletionTimestamp          = (known after apply)
+              + finalizers                 = (known after apply)
+              + generateName               = (known after apply)
+              + generation                 = (known after apply)
+              + labels                     = (known after apply)
+              + managedFields              = (known after apply)
+              + name                       = "safe-upgrades.gateway.networking.k8s.io"
+              + namespace                  = (known after apply)
+              + ownerReferences            = (known after apply)
+              + resourceVersion            = (known after apply)
+              + selfLink                   = (known after apply)
+              + uid                        = (known after apply)
+            }
+          + spec       = {
+              + auditAnnotations = (known after apply)
+              + failurePolicy    = "Fail"
+              + matchConditions  = (known after apply)
+              + matchConstraints = {
+                  + excludeResourceRules = (known after apply)
+                  + matchPolicy          = (known after apply)
+                  + namespaceSelector    = {
+                      + matchExpressions = (known after apply)
+                      + matchLabels      = (known after apply)
+                    }
+                  + objectSelector       = {
+                      + matchExpressions = (known after apply)
+                      + matchLabels      = (known after apply)
+                    }
+                  + resourceRules        = [
+                      + {
+                          + apiGroups     = [
+                              + "apiextensions.k8s.io",
+                            ]
+                          + apiVersions   = [
+                              + "v1",
+                            ]
+                          + operations    = [
+                              + "CREATE",
+                              + "UPDATE",
+                            ]
+                          + resourceNames = (known after apply)
+                          + resources     = [
+                              + "*",
+                            ]
+                          + scope         = (known after apply)
+                        },
+                    ]
+                }
+              + paramKind        = {
+                  + apiVersion = (known after apply)
+                  + kind       = (known after apply)
+                }
+              + validations      = [
+                  + {
+                      + expression        = "object.spec.group != 'gateway.networking.k8s.io' || oldObject == null || ( has(object.metadata.annotations) && object.metadata.annotations.exists(k, k == 'gateway.networking.k8s.io/channel') && object.metadata.annotations['gateway.networking.k8s.io/channel'] == 'standard' ) || ( oldObject != null && has(oldObject.metadata.annotations) && oldObject.metadata.annotations.exists(k, k == 'gateway.networking.k8s.io/channel') && oldObject.metadata.annotations['gateway.networking.k8s.io/channel'] == 'experimental' )"
+                      + message           = "Installing experimental CRDs on top of standard channel CRDs is prohibited by default. Uninstall ValidatingAdmissionPolicy safe-upgrades.gateway.networking.k8s.io to install experimental CRDs on top of standard channel CRDs."
+                      + messageExpression = (known after apply)
+                      + reason            = "Invalid"
+                    },
+                  + {
+                      + expression        = "object.spec.group != 'gateway.networking.k8s.io' || (has(object.metadata.annotations) && object.metadata.annotations.exists(k, k == 'gateway.networking.k8s.io/bundle-version') && ( matches(object.metadata.annotations['gateway.networking.k8s.io/bundle-version'], '-(rc)') || ( !matches(object.metadata.annotations['gateway.networking.k8s.io/bundle-version'], 'v1.[0-5].\\\\d+') && !matches(object.metadata.annotations['gateway.networking.k8s.io/bundle-version'], 'v0') ) ))"
+                      + message           = "Installing CRDs with version before v1.5.0 is prohibited by default. Uninstall ValidatingAdmissionPolicy safe-upgrades.gateway.networking.k8s.io to install older versions."
+                      + messageExpression = (known after apply)
+                      + reason            = "Invalid"
+                    },
+                ]
+              + variables        = (known after apply)
+            }
+        }
+
+      + field_manager {
+          + force_conflicts = true
+        }
+    }
+
+  # kubernetes_manifest.gateway_api["ValidatingAdmissionPolicyBinding/safe-upgrades.gateway.networking.k8s.io"] will be created
+  + resource "kubernetes_manifest" "gateway_api" {
+      + manifest = {
+          + apiVersion = "admissionregistration.k8s.io/v1"
+          + kind       = "ValidatingAdmissionPolicyBinding"
+          + metadata   = {
+              + annotations = {
+                  + "gateway.networking.k8s.io/bundle-version" = "v1.6.1"
+                  + "gateway.networking.k8s.io/channel"        = "standard"
+                }
+              + name        = "safe-upgrades.gateway.networking.k8s.io"
+            }
+          + spec       = {
+              + matchResources    = {
+                  + resourceRules = [
+                      + {
+                          + apiGroups   = [
+                              + "apiextensions.k8s.io",
+                            ]
+                          + apiVersions = [
+                              + "v1",
+                            ]
+                          + operations  = [
+                              + "CREATE",
+                              + "UPDATE",
+                            ]
+                          + resources   = [
+                              + "customresourcedefinitions",
+                            ]
+                        },
+                    ]
+                }
+              + policyName        = "safe-upgrades.gateway.networking.k8s.io"
+              + validationActions = [
+                  + "Deny",
+                ]
+            }
+        }
+      + object   = {
+          + apiVersion = "admissionregistration.k8s.io/v1"
+          + kind       = "ValidatingAdmissionPolicyBinding"
+          + metadata   = {
+              + annotations                = (known after apply)
+              + creationTimestamp          = (known after apply)
+              + deletionGracePeriodSeconds = (known after apply)
+              + deletionTimestamp          = (known after apply)
+              + finalizers                 = (known after apply)
+              + generateName               = (known after apply)
+              + generation                 = (known after apply)
+              + labels                     = (known after apply)
+              + managedFields              = (known after apply)
+              + name                       = "safe-upgrades.gateway.networking.k8s.io"
+              + namespace                  = (known after apply)
+              + ownerReferences            = (known after apply)
+              + resourceVersion            = (known after apply)
+              + selfLink                   = (known after apply)
+              + uid                        = (known after apply)
+            }
+          + spec       = {
+              + matchResources    = {
+                  + excludeResourceRules = (known after apply)
+                  + matchPolicy          = (known after apply)
+                  + namespaceSelector    = {
+                      + matchExpressions = (known after apply)
+                      + matchLabels      = (known after apply)
+                    }
+                  + objectSelector       = {
+                      + matchExpressions = (known after apply)
+                      + matchLabels      = (known after apply)
+                    }
+                  + resourceRules        = [
+                      + {
+                          + apiGroups     = [
+                              + "apiextensions.k8s.io",
+                            ]
+                          + apiVersions   = [
+                              + "v1",
+                            ]
+                          + operations    = [
+                              + "CREATE",
+                              + "UPDATE",
+                            ]
+                          + resourceNames = (known after apply)
+                          + resources     = [
+                              + "customresourcedefinitions",
+                            ]
+                          + scope         = (known after apply)
+                        },
+                    ]
+                }
+              + paramRef          = {
+                  + name                    = (known after apply)
+                  + namespace               = (known after apply)
+                  + parameterNotFoundAction = (known after apply)
+                  + selector                = {
+                      + matchExpressions = (known after apply)
+                      + matchLabels      = (known after apply)
+                    }
+                }
+              + policyName        = "safe-upgrades.gateway.networking.k8s.io"
+              + validationActions = [
+                  + "Deny",
+                ]
+            }
+        }
+
+      + field_manager {
+          + force_conflicts = true
+        }
+    }
+
+  # kubernetes_namespace_v1.app will be created
+  + resource "kubernetes_namespace_v1" "app" {
+      + id                               = (known after apply)
+      + wait_for_default_service_account = false
+
+      + metadata {
+          + generation       = (known after apply)
+          + labels           = {
+              + "app.kubernetes.io/part-of" = "minijourney"
+            }
+          + name             = "app"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+    }
+
+  # kubernetes_namespace_v1.traefik will be created
+  + resource "kubernetes_namespace_v1" "traefik" {
+      + id                               = (known after apply)
+      + wait_for_default_service_account = false
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "traefik"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+    }
+
+  # kubernetes_role_binding_v1.github_crd_writers["httproute-writer"] will be created
+  + resource "kubernetes_role_binding_v1" "github_crd_writers" {
+      + id = (known after apply)
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "github-deploy-httproute-writer"
+          + namespace        = "app"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+
+      + role_ref {
+          + api_group = "rbac.authorization.k8s.io"
+          + kind      = "ClusterRole"
+          + name      = "httproute-writer"
+        }
+
+      + subject {
+          + api_group = "rbac.authorization.k8s.io"
+          + kind      = "User"
+          + name      = "961a44c5-0ffe-4003-afbf-e5cb045d553f"
+          + namespace = "default"
+        }
+    }
+
+  # kubernetes_service_account_v1.server will be created
+  + resource "kubernetes_service_account_v1" "server" {
+      + automount_service_account_token = true
+      + default_secret_name             = (known after apply)
+      + id                              = (known after apply)
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "server"
+          + namespace        = "app"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+    }
+
+Plan: 19 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + app_namespace               = "app"
+  + frontdoor_endpoint_hostname = "minij-dev-bhgsaqageed6a2gt.z02.azurefd.net"
+  + gateway_name                = "traefik-gateway"
+  + gateway_namespace           = "traefik"
+  + server_service_account      = "server"
+
+Saved the plan to: /private/tmp/claude-501/-Users-quangpham-Documents-pet-projects-minijourney/574d5d05-9f82-45ba-a10a-0983b151c29e/scratchpad/cluster.tfplan
+
+To perform exactly these actions, run the following command to apply:
+    terraform apply "/private/tmp/claude-501/-Users-quangpham-Documents-pet-projects-minijourney/574d5d05-9f82-45ba-a10a-0983b151c29e/scratchpad/cluster.tfplan"
+Releasing state lock. This may take a few moments...
+
+$ terraform -chdir=infra/cluster apply -input=false /private/tmp/claude-501/-Users-quangpham-Documents-pet-projects-minijourney/574d5d05-9f82-45ba-a10a-0983b151c29e/scratchpad/cluster.tfplan
+Acquiring state lock. This may take a few moments...
+kubernetes_manifest.gateway_api["ValidatingAdmissionPolicy/safe-upgrades.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["ValidatingAdmissionPolicyBinding/safe-upgrades.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/referencegrants.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/listenersets.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/gatewayclasses.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/udproutes.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/backendtlspolicies.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/tcproutes.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/grpcroutes.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/httproutes.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/referencegrants.gateway.networking.k8s.io"]: Creation complete after 3s
+kubernetes_manifest.gateway_api["CustomResourceDefinition/tlsroutes.gateway.networking.k8s.io"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/gatewayclasses.gateway.networking.k8s.io"]: Creation complete after 5s
+kubernetes_namespace_v1.app: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/udproutes.gateway.networking.k8s.io"]: Creation complete after 6s
+kubernetes_cluster_role_v1.httproute_writer: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/listenersets.gateway.networking.k8s.io"]: Creation complete after 7s
+kubernetes_namespace_v1.traefik: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/backendtlspolicies.gateway.networking.k8s.io"]: Creation complete after 8s
+kubernetes_manifest.gateway_api["CustomResourceDefinition/gateways.gateway.networking.k8s.io"]: Creating...
+kubernetes_namespace_v1.app: Creation complete after 4s [id=app]
+kubernetes_namespace_v1.traefik: Creation complete after 2s [id=traefik]
+kubernetes_manifest.gateway_api["ValidatingAdmissionPolicyBinding/safe-upgrades.gateway.networking.k8s.io"]: Creation complete after 9s
+kubernetes_limit_range_v1.app_defaults: Creating...
+kubernetes_service_account_v1.server: Creating...
+kubernetes_manifest.gateway_api["ValidatingAdmissionPolicy/safe-upgrades.gateway.networking.k8s.io"]: Creation complete after 9s
+kubernetes_manifest.gateway_api["CustomResourceDefinition/tcproutes.gateway.networking.k8s.io"]: Creation complete after 9s
+kubernetes_manifest.gateway_api["CustomResourceDefinition/grpcroutes.gateway.networking.k8s.io"]: Still creating... [00m10s elapsed]
+kubernetes_manifest.gateway_api["CustomResourceDefinition/httproutes.gateway.networking.k8s.io"]: Still creating... [00m10s elapsed]
+kubernetes_manifest.gateway_api["CustomResourceDefinition/grpcroutes.gateway.networking.k8s.io"]: Creation complete after 10s
+kubernetes_cluster_role_v1.httproute_writer: Creation complete after 4s [id=httproute-writer]
+kubernetes_role_binding_v1.github_crd_writers["httproute-writer"]: Creating...
+kubernetes_manifest.gateway_api["CustomResourceDefinition/tlsroutes.gateway.networking.k8s.io"]: Creation complete after 8s
+kubernetes_manifest.gateway_api["CustomResourceDefinition/gateways.gateway.networking.k8s.io"]: Creation complete after 4s
+kubernetes_service_account_v1.server: Creation complete after 3s [id=app/server]
+kubernetes_limit_range_v1.app_defaults: Creation complete after 3s [id=app/defaults]
+kubernetes_role_binding_v1.github_crd_writers["httproute-writer"]: Creation complete after 2s [id=app/github-deploy-httproute-writer]
+kubernetes_manifest.gateway_api["CustomResourceDefinition/httproutes.gateway.networking.k8s.io"]: Creation complete after 12s
+helm_release.traefik: Creating...
+helm_release.traefik: Still creating... [00m10s elapsed]
+helm_release.traefik: Still creating... [00m20s elapsed]
+helm_release.traefik: Still creating... [00m30s elapsed]
+helm_release.traefik: Still creating... [00m40s elapsed]
+helm_release.traefik: Still creating... [00m50s elapsed]
+helm_release.traefik: Still creating... [01m00s elapsed]
+helm_release.traefik: Still creating... [01m10s elapsed]
+helm_release.traefik: Still creating... [01m20s elapsed]
+helm_release.traefik: Still creating... [01m30s elapsed]
+helm_release.traefik: Still creating... [01m40s elapsed]
+helm_release.traefik: Still creating... [01m50s elapsed]
+helm_release.traefik: Still creating... [02m00s elapsed]
+helm_release.traefik: Still creating... [02m10s elapsed]
+helm_release.traefik: Still creating... [02m20s elapsed]
+helm_release.traefik: Still creating... [02m30s elapsed]
+╷
+│ Error: installation failed
+│ 
+│   with helm_release.traefik,
+│   on kubernetes_traefik.tf line 57, in resource "helm_release" "traefik":
+│   57: resource "helm_release" "traefik" {
+│ 
+│ unable to build kubernetes objects from release manifest: error validating "": error validating data: failed to download openapi: unexpected error when reading response body. Please retry. Original error: net/http: request canceled (Client.Timeout or context cancellation while reading body)
+╵
+Releasing state lock. This may take a few moments...
+[exit code 1]
+
+===== 2026-11-26 12:11:32 +07 | STOPPED: cluster apply =====
+
