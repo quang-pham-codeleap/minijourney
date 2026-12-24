@@ -126,7 +126,7 @@ Front Door's base fee (~€35/month) keeps running while the cluster is stopped.
 
 ## Pause: delete the stack, recreate it later
 
-**Current state: running** (recreated on 2026-11-19).
+**Current state: deleted** (destroyed on 2026-11-26).
 
 `infra/scripts/destroy.sh` deletes everything Terraform and the deploy created: the app, the in-cluster platform, `rg-minij-dev` and the AKS-managed `MC_rg-minij-dev_*` group. It keeps what `bootstrap.sh` created (the state storage; cents per month), so you can recreate the stack.
 
