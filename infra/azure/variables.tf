@@ -85,15 +85,3 @@ variable "workload_max_count" {
   type        = number
   default     = 2
 }
-
-variable "waf_enabled" {
-  description = "Attach a Standard-SKU WAF policy with a single rate-limit custom rule."
-  type        = bool
-  default     = true
-}
-
-variable "waf_rate_limit_per_minute" {
-  description = "Requests per client IP per minute before Front Door blocks."
-  type        = number
-  default     = 300
-}
