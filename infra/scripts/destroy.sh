@@ -49,8 +49,8 @@ else
     helm uninstall app -n app --wait
   fi
 
-  # Before infra/azure: removing Traefik's LoadBalancer Service detaches the gateway public IP,
-  # which Azure won't delete while it's in use.
+  # Before infra/azure: removing Traefik's LoadBalancer Service lets AKS delete the gateway public IP
+  # and its load balancer rules while the cluster still exists to do it.
   log "Destroying infra/cluster"
   tf cluster destroy -input=false -auto-approve
 fi

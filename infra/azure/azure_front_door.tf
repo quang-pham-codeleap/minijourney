@@ -26,8 +26,8 @@ resource "azurerm_cdn_frontdoor_origin" "gateway" {
   cdn_frontdoor_origin_group_id = azurerm_cdn_frontdoor_origin_group.gateway.id
   enabled                       = true
 
-  host_name                      = azurerm_public_ip.gateway.fqdn
-  origin_host_header             = azurerm_public_ip.gateway.fqdn
+  host_name                      = local.gateway_fqdn
+  origin_host_header             = local.gateway_fqdn
   http_port                      = 80
   https_port                     = 443
   certificate_name_check_enabled = true

@@ -27,8 +27,8 @@ output "github_identity_principal_id" {
   value = module.github_identity.principal_id
 }
 
-output "gateway_pip_name" {
-  value = azurerm_public_ip.gateway.name
+output "gateway_dns_label" {
+  value = local.gateway_dns_label
 }
 
 # --- Read by the deploy: GitHub env vars (scripts/set-github-vars.sh), deploy/deploy-local.sh
@@ -72,10 +72,6 @@ output "aks_id" {
   value = azurerm_kubernetes_cluster.main.id
 }
 
-output "gateway_pip_fqdn" {
-  value = azurerm_public_ip.gateway.fqdn
-}
-
-output "gateway_pip_address" {
-  value = azurerm_public_ip.gateway.ip_address
+output "gateway_fqdn" {
+  value = local.gateway_fqdn
 }

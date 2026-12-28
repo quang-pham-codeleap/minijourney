@@ -35,9 +35,8 @@ locals {
     service = {
       type = "LoadBalancer"
       annotations = {
-        # Adopt the static PIP from infra/azure instead of a random one in MC_*.
-        "service.beta.kubernetes.io/azure-load-balancer-resource-group" = local.azure.resource_group
-        "service.beta.kubernetes.io/azure-pip-name"                     = local.azure.gateway_pip_name
+        # AKS creates the public IP in its MC_ group with this label; Front Door's origin is that FQDN.
+        "service.beta.kubernetes.io/azure-dns-label-name" = local.azure.gateway_dns_label
         # Replaces the default allow-Internet NSG rule: only Front Door may connect.
         "service.beta.kubernetes.io/azure-allowed-service-tags" = "AzureFrontDoor.Backend"
       }

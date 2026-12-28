@@ -38,7 +38,6 @@ resource "azurerm_kubernetes_cluster" "main" {
     vm_size                      = var.system_vm_size
     node_count                   = 1
     only_critical_addons_enabled = true
-    vnet_subnet_id               = azurerm_subnet.aks.id
     temporary_name_for_rotation  = "systemtmp"
     tags                         = local.tags
 
@@ -75,7 +74,6 @@ resource "azurerm_kubernetes_cluster_node_pool" "workload" {
   kubernetes_cluster_id = azurerm_kubernetes_cluster.main.id
   vm_size               = var.workload_vm_size
   mode                  = "User"
-  vnet_subnet_id        = azurerm_subnet.aks.id
 
   auto_scaling_enabled = true
   min_count            = var.workload_min_count
@@ -102,14 +100,6 @@ resource "azurerm_role_assignment" "kubelet_acr_pull" {
   scope                            = azurerm_container_registry.main.id
   role_definition_name             = "AcrPull"
   principal_id                     = azurerm_kubernetes_cluster.main.kubelet_identity[0].object_id
-  skip_service_principal_aad_check = true
-}
-
-# Needed to adopt the gateway PIP (azure_network.tf) and to use snet-aks.
-resource "azurerm_role_assignment" "aks_network_contributor" {
-  scope                            = azurerm_resource_group.main.id
-  role_definition_name             = "Network Contributor"
-  principal_id                     = azurerm_kubernetes_cluster.main.identity[0].principal_id
   skip_service_principal_aad_check = true
 }
 

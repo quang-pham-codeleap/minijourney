@@ -17,7 +17,7 @@ See [docs/plans/PLAN.md](docs/plans/PLAN.md) for the design, the guardrails and 
 |---|---|
 | `infra/bootstrap.sh` | Run once: registers `Microsoft.Cdn`, creates the Terraform state storage (Entra ID auth only) and gives you blob access to it |
 | `infra/backends/dev.json` | The Terraform state location, used by both roots and by `bootstrap.sh` |
-| `infra/azure/` | Terraform root 1: RG, VNet, AKS, ACR, identity, RBAC, Front Door |
+| `infra/azure/` | Terraform root 1: RG, AKS, ACR, identity, RBAC, Front Door |
 | `infra/cluster/` | Terraform root 2: Gateway API CRDs, Traefik, namespace `app`, service account, deploy RBAC |
 | `infra/modules/atoms/` | `workload-identity`, called from `infra/azure` for the GitHub identity |
 | `infra/scripts/verify.sh` | Offline checks: `fmt`, `validate`, mocked tests. No Azure login needed |
@@ -79,7 +79,7 @@ kubectl get nodes            # 2 nodes: system + workload
 terraform -chdir=infra/cluster init -backend-config=../backends/dev.json
 terraform -chdir=infra/cluster apply
 
-kubectl -n traefik get svc traefik     # EXTERNAL-IP = pip-minij-gateway-dev
+kubectl -n traefik get svc traefik     # EXTERNAL-IP = a public IP AKS created, reachable at minij-gw-dev.westeurope.cloudapp.azure.com
 kubectl get gateway -A                 # traefik-gateway PROGRAMMED=True
 curl -i https://$(terraform -chdir=infra/azure output -raw frontdoor_endpoint_hostname)/
 #   -> 404 from Traefik (no routes yet). Front Door can need 5-15 min after creation.
@@ -126,7 +126,7 @@ Front Door's base fee (~€35/month) keeps running while the cluster is stopped.
 
 ## Pause: delete the stack, recreate it later
 
-**Current state: deleted** (destroyed on 2026-11-26).
+**Current state: running** (recreated on 2026-12-28 without the VNet, gateway public IP, Network Contributor grant and WAF).
 
 `infra/scripts/destroy.sh` deletes everything Terraform and the deploy created: the app, the in-cluster platform, `rg-minij-dev` and the AKS-managed `MC_rg-minij-dev_*` group. It keeps what `bootstrap.sh` created (the state storage; cents per month), so you can recreate the stack.
 
@@ -185,6 +185,6 @@ az group delete -n rg-minij-tfstate
 See docs/plans/PLAN.md section 8. The short version:
 
 - `Forbidden` right after an apply → role assignments are still propagating; wait 1–5 minutes.
-- The Traefik Service is stuck `<pending>` → `kubectl -n traefik describe svc traefik`. This usually means the AKS identity's Network Contributor grant on `rg-minij-dev` hasn't propagated yet.
+- The Traefik Service is stuck `<pending>` → `kubectl -n traefik describe svc traefik`. A common cause is the DNS label `minij-gw-dev` already being taken in westeurope (labels are unique per region).
 - Front Door returns 502/504 → check the NSG in `MC_rg-minij-dev_*` for the `AzureFrontDoor.Backend` rule.
 - Front Door returns 404 → no HTTPRoute, a wrong `frontDoorId`, or Front Door is still propagating.

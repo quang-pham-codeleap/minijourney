@@ -9,7 +9,7 @@ outputs="$(terraform -chdir="$ROOT/infra/azure" output -json)"
 out() { jq -er --arg k "$1" '.[$k].value' <<<"$outputs"; }
 
 fd="https://$(out frontdoor_endpoint_hostname)"
-pip_fqdn="$(out gateway_pip_fqdn)"
+gw_fqdn="$(out gateway_fqdn)"
 github_oid="$(out github_identity_principal_id)"
 fails=0
 
@@ -27,11 +27,11 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "$fd/some/deep/route")"
 echo "2. /api/hello"
 body="$(curl -fsS "$fd/api/hello" 2>/dev/null)" && pass "$body" || fail "/api/hello failed"
 
-echo "4. Direct access to the gateway PIP is blocked (NSG)"
-if curl -s -o /dev/null --connect-timeout 8 "http://$pip_fqdn/"; then
-  fail "http://$pip_fqdn/ connected from this machine"
+echo "4. Direct access to the gateway public IP is blocked (NSG)"
+if curl -s -o /dev/null --connect-timeout 8 "http://$gw_fqdn/"; then
+  fail "http://$gw_fqdn/ connected from this machine"
 else
-  pass "http://$pip_fqdn/ did not connect"
+  pass "http://$gw_fqdn/ did not connect"
 fi
 
 echo "5. In-cluster request without X-Azure-FDID -> 404"
