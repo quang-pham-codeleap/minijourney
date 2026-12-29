@@ -10,7 +10,7 @@ System and Network Administration, project report
 
 ## Abstract
 
-We deployed minijourney, a small two-container web application, to Azure Kubernetes Service (AKS) and made it reachable from the internet through Azure Front Door. The application is simple on purpose. The project is about the path a request takes from a browser to a container, and about closing every other way into the cluster. A request crosses two reverse proxies, Front Door and Traefik, and one address translation on the Node, done by kube-proxy. Two filters make Front Door the only way in: a network security group that admits only Front Door's addresses, and a header check that admits only our own Front Door. Terraform creates the Azure resources, a script installs everything inside the cluster with Helm, and GitHub Actions builds the images without a stored password. Automated tests confirmed the path and both filters. The main weakness is that traffic between Front Door and the cluster is not encrypted.
+We deployed minijourney, a small two-container web application, to Azure Kubernetes Service (AKS) and made it reachable from the internet through Azure Front Door. The application is simple on purpose. The project is about the path a request takes from a browser to a container, and about closing every other way into the cluster. A request crosses two reverse proxies, Front Door and Traefik, and one address translation on the Node, done by iptables rules that kube-proxy writes. Two filters make Front Door the only way in: a network security group that admits only Front Door's addresses, and a header check that admits only our own Front Door. Terraform creates the Azure resources, a script installs everything inside the cluster with Helm, and GitHub Actions builds the images without a stored password. Automated tests confirmed the path and both filters. The main weakness is that traffic between Front Door and the cluster is not encrypted.
 
 ## 1. Introduction
 
@@ -128,7 +128,7 @@ We work with AKS through two different APIs:
 
 #### 2.2.2 Node Pools
 
-AKS groups the Worker Nodes into Node Pools of identical machines. Kubernetes only sees each machine as a Node. Every pool has one of two modes in AKS [3]:
+AKS groups the Worker Nodes into Node Pools of identical machines. Kubernetes itself has no Node Pools. It sees each machine as a Node, with a label that names its pool. Every pool has one of two modes in AKS [3]:
 
 - System. AKS may place its own services here, such as the cluster DNS. A cluster needs at least one System Pool. A setting on the pool can keep application Pods off it.
 - User. For applications only. A cluster can have none.
@@ -148,7 +148,7 @@ The project's Azure resources sit in two resource groups:
 
 #### 2.2.4 AKS's own Pods
 
-AKS also runs its own Pods in the Namespace `kube-system`. Each one connects a part of Kubernetes to Azure:
+AKS also runs its own Pods in the Namespace `kube-system`. Some connect Kubernetes to Azure, and the rest are standard Kubernetes components and add-ons:
 
 - `cloud-node-manager` links each Node to its Azure virtual machine.
 - `azure-cns` hands out Pod addresses.
@@ -339,7 +339,7 @@ Azure Load Balancer works at layer 4 (section 2.3.2). It has three parts:
 - A backend pool, the machines that it forwards connections to. Here, the pool is our Nodes.
 - A health probe, which checks the machines and takes any that stop answering out of the pool.
 
-One Load Balancer setting matters for this project. With floating IP enabled, the Load Balancer forwards each packet without changing its destination address. The Node therefore still sees the Public IP as the destination, and step 3 in section 3.1 depends on this.
+One Load Balancer setting matters for this project. With floating IP enabled, the Load Balancer forwards each packet without changing its destination address. The Node therefore still sees the Public IP as the destination. The iptables rules in step 5 of section 3.1 match on that address.
 
 AKS creates the gateway IP and its rules for Traefik's Service, the only Service of type `LoadBalancer` in the cluster:
 
@@ -507,7 +507,7 @@ A request from the browser to the API passes two proxies and one address transla
 
 ![One request from the browser to the API, in six numbered steps: Front Door, the Public IP and Load Balancer, the NSG, then the iptables rules, the Traefik Pod and the application's Pods inside the Worker Node. The Control Plane sits outside the path and sends rules to the kube-proxy Pod and the Traefik Pod](figures/figure-2-request-path.png)
 
-Figure 2. One request from the browser to a Pod. The large frame is the Worker Node, an Azure virtual machine that AKS keeps in the `MC_` group. The tag under each box says what creates it: Terraform, AKS, or Helm. The figure shows ports and address ranges instead of single addresses, because the addresses change on every rebuild.
+Figure 2. One request from the browser to a Pod. The large frame is the Worker Node, an Azure virtual machine that AKS keeps in the `MC_` group. The tag under each box says what creates it: Terraform, AKS, or Helm. The figure shows ports and address ranges instead of single addresses, because the addresses change on every rebuild. The list below uses the addresses of the stack tested in chapter 5.
 
 <!-- Figure 2 source: figures/figure-2-request-path.json, an archify architecture spec. Re-render and re-export the PNG with archify if the design changes. -->
 
@@ -515,7 +515,7 @@ Figure 2. One request from the browser to a Pod. The large frame is the Worker N
 2. Front Door to the Public IP. Front Door ends the HTTPS connection and adds the header `X-Azure-FDID` with our profile's ID. It then opens a new HTTP connection to `minij-gw-dev.westeurope.cloudapp.azure.com` on port 80, which resolves to `135.236.115.152`. This is the first proxy.
 3. Load Balancer to the Node. The Load Balancer forwards the packet to a Node without changing its destination, so the packet is still addressed to `135.236.115.152:80`. There is only one Node, so it is always the one that runs Traefik.
 4. NSG. The NSG on the Node subnet drops the packet unless it comes from Front Door's addresses. This is the first filter (section 3.4).
-5. Node to the Traefik Pod. The Node's iptables rules, written by the kube-proxy Pod, rewrite the destination to the Traefik Pod, `10.244.0.240:8000`, and the source to the Node, `10.224.0.4`. The connection stays the same. This is the address translation. Because the source now points at the Node, Traefik's reply comes back through it, and the Node undoes both changes [15].
+5. Node to the Traefik Pod. The Node's iptables rules, written by the kube-proxy Pod, rewrite the destination to the Traefik Pod, `10.244.0.240:8000`, and the source to the Node, `10.224.0.4`. The connection stays the same. This is the address translation. The source changes because Traefik's Service keeps the default `externalTrafficPolicy: Cluster`, which lets any Node forward the packet, even to a Pod on another Node. Traefik's reply therefore goes back to the forwarding Node, which undoes both changes [15].
 6. Traefik Pod to the API Pod. Traefik answers 404 unless `X-Azure-FDID` holds our ID. This is the second filter. The path starts with `/api`, so Traefik opens a new connection to a ready API Pod, `10.244.0.123:8080`. Any other path would go to the web page's Pod. This is the second proxy.
 
 Table 1 shows the addresses after each step.
@@ -574,7 +574,7 @@ Nothing keeps our Pods apart from AKS's. On 29 December the Node used 6% of its 
 
 Table 2. Address ranges.
 
-The ranges must not overlap, or a packet's destination would be unclear. We let AKS create the Node network, because nothing else in the project needs to share it. Only Nodes take addresses from it, so it stays small however many Pods run.
+The ranges must not overlap, or routing would be ambiguous. We let AKS create the Node network, because nothing else in the project needs to share it. With the overlay, Pods take no addresses from it, so the subnet only has to fit the Nodes.
 
 ### 3.4 Restricting access
 
@@ -597,7 +597,7 @@ A Public IP instead of a private connection. The cleanest design would give the 
 
 HTTPS only up to Front Door. Front Door provides the certificate, so the cluster needs none. The cost is that the hop from Front Door to the cluster is plain HTTP. We accepted that for a test environment.
 
-A fixed hostname instead of a fixed IP. AKS creates the Public IP and deletes it when the cluster is rebuilt, so the address changes. Front Door therefore points at the IP's hostname, `minij-gw-dev.westeurope.cloudapp.azure.com`, which stays the same. A fixed IP created in Terraform would need an extra permission and two more settings. One risk remains. Hostnames like this are unique within an Azure region, so if someone else takes `minij-gw-dev` while our stack is deleted, we have to choose a new one.
+A fixed hostname instead of a fixed IP. AKS creates the Public IP and deletes it when the cluster is rebuilt, so the address changes. Front Door therefore points at the IP's hostname, `minij-gw-dev.westeurope.cloudapp.azure.com`, which stays the same. A fixed IP created in Terraform would need two more annotations on Traefik's Service, `azure-pip-name` and `azure-load-balancer-resource-group`, and the Network Contributor role on `rg-minij-dev` for the cluster's identity. One risk remains. Hostnames like this are unique within an Azure region, so if someone else takes `minij-gw-dev` while our stack is deleted, we have to choose a new one.
 
 One Node Pool instead of two. AKS recommends a separate System Pool for its own components [3]. For a cluster this small, a second pool doubled the Node cost and kept a mostly idle Node running. AKS's Pods and ours therefore share one pool that scales from one to two Nodes. This pool is below Microsoft's minimums for production, which are at least two Nodes and machines with at least 4 vCPUs [3]. That is acceptable for a test environment, but not for a real one.
 
@@ -632,7 +632,7 @@ resource "azurerm_kubernetes_cluster" "main" {
 
   network_profile {
     network_plugin      = "azure"
-    network_plugin_mode = "overlay"   # kube-proxy, the AKS default
+    network_plugin_mode = "overlay"   # Azure CNI Overlay: Pod IPs outside the VNet
     pod_cidr            = "10.244.0.0/16"
     service_cidr        = "10.51.0.0/16"
   }
@@ -797,11 +797,11 @@ Setting up OIDC had one trap. GitHub sends this repository's tokens with numeric
 
 ### 5.5 Rebuild (Q4)
 
-The whole stack, except the storage for Terraform's state, was deleted and rebuilt from code on 29 December 2026. Terraform created the resource group at 11:20 local time, and Helm finished installing Traefik and the application at 11:28, about eight minutes later. A second deploy at 11:48 upgraded both Helm releases. All the tests in sections 5.2 to 5.4 ran on this rebuilt stack and passed.
+The whole stack was deleted and rebuilt from code on 29 December 2026. Terraform created the resource group at 11:20 local time, and Helm finished installing Traefik and the application at 11:28, about eight minutes later. A second deploy at 11:48 upgraded both Helm releases. All the tests in sections 5.2 to 5.4 ran on this rebuilt stack and passed.
 
 ### 5.6 Answers and limitations
 
-The four questions have these answers. A request reaches a Pod through two reverse proxies, Front Door and Traefik, and one address translation by kube-proxy (Q1). Front Door is the only way in because the NSG admits only Front Door and the header check admits only our Front Door, and the tests confirmed both (Q2). GitHub Actions builds and pushes images with a short-lived OIDC token and has no access to the cluster, and a person deploys with their own Entra ID login, so no password is stored anywhere (Q3). The whole system was rebuilt from code in about eight minutes and passed all checks (Q4).
+The four questions have these answers. A request reaches a Pod through two reverse proxies, Front Door and Traefik, and one address translation by iptables rules that kube-proxy writes (Q1). Front Door is the only way in because the NSG admits only Front Door and the header check admits only our Front Door, and the tests confirmed both (Q2). GitHub Actions builds and pushes images with a short-lived OIDC token and has no access to the cluster, and a person deploys with their own Entra ID login, so no password is stored anywhere (Q3). The whole system was rebuilt from code in about eight minutes and passed all checks (Q4).
 
 The design has these limitations:
 
