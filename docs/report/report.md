@@ -132,7 +132,7 @@ AKS groups the Worker Nodes into Node Pools of identical machines. Kubernetes it
 - System. AKS may place its own services here, such as the cluster DNS. A cluster needs at least one System Pool. A setting on the pool can keep application Pods off it.
 - User. For applications only. A cluster can have none.
 
-A System Pool is still made of Worker Nodes. It has nothing to do with the Control Plane. Our cluster has one pool, named `system`. It is in System mode and accepts any Pod, so AKS's Pods and ours share it.
+A System Pool is still made of Worker Nodes. It has nothing to do with the Control Plane.
 
 <!-- Example (terminal output): az aks nodepool list -g rg-minij-dev --cluster-name aks-minij-dev -o table, showing the pool system in mode System, size Standard_D2as_v6, between 1 and 2 nodes. Next to it, kubectl get nodes -L kubernetes.azure.com/agentpool,kubernetes.azure.com/mode, showing the same pool from the Kubernetes side. -->
 
@@ -316,7 +316,7 @@ resource "azurerm_cdn_frontdoor_route" "default" {
 }
 ```
 
-In minijourney, the endpoint is `minij-dev-bhgsaqageed6a2gt.z02.azurefd.net`. The route accepts every path, redirects HTTP to HTTPS, and forwards to the origin over plain HTTP. The origin is the hostname of the cluster's Public IP, described next.
+The route accepts every path, redirects HTTP to HTTPS, and forwards to the origin over plain HTTP. The origin is the hostname of the cluster's Public IP, described next.
 
 <!-- Example (screenshot): Front Door manager, showing the endpoint, the route, and the origin with the gateway hostname. -->
 
@@ -347,38 +347,17 @@ Annotations on the Service control details such as the DNS label [11]. Section 4
 
 <!-- Example (terminal output, optional): kubectl get svc -n traefik -w while deploy-local.sh runs, showing EXTERNAL-IP change from <pending> to the gateway IP. -->
 
-In minijourney, the Load Balancer is called `kubernetes`, and it has two Public IPs:
-
-- `135.236.115.152` has the name `minij-gw-dev.westeurope.cloudapp.azure.com`. It receives Front Door's traffic and passes it on to Traefik.
-- `20.13.98.178` has no name. AKS creates it with the cluster and uses it for traffic that the Nodes send out to the internet.
-
-<!-- Example (screenshot): the public IP in the MC_ resource group, showing its DNS name minij-gw-dev.westeurope.cloudapp.azure.com. -->
-
 #### 2.5.4 Virtual Network and NSG
 
 Created by AKS, in the `MC_` group, together with the cluster.
 
-A Virtual Network (VNet) is a private network in Azure. It has an address space and is divided into subnets (section 2.3.1). AKS created one for the Nodes:
-
-- The VNet `aks-vnet-13829910`, with the address space `10.224.0.0/12`.
-- The subnet `aks-subnet`, `10.224.0.0/16`, which holds the Node. Azure keeps the first four addresses of every subnet for itself, which is why the Node's address is `10.224.0.4`.
+A Virtual Network (VNet) is a private network in Azure. It has an address space and is divided into subnets (section 2.3.1).
 
 A network security group (NSG) is Azure's firewall for virtual machines, and it works as section 2.3.3 describes. It can be attached to a whole subnet or to a single network interface.
 
 A rule can name a service tag instead of an address range. A service tag is a list of IP ranges that Microsoft keeps up to date for one of its services. `AzureFrontDoor.Backend` is the tag for the addresses that Front Door uses to reach origins [12].
 
 When AKS creates the network itself, as here, it attaches its NSG to the Node subnet. If we brought our own subnet, AKS would leave that subnet alone and change only the NSG settings of the network interfaces [13].
-
-In minijourney, the NSG is called `aks-agentpool-13829910-nsg` and sits on `aks-subnet`. Its incoming rules, in the order they are checked, are:
-
-1. Priority 500, written by AKS for Traefik's Service. It allows TCP traffic from `AzureFrontDoor.Backend` to `135.236.115.152` on port 80.
-2. Priority 65000, a default rule. It allows traffic from inside the VNet.
-3. Priority 65001, a default rule. It allows the Load Balancer's health probe.
-4. Priority 65500, a default rule. It denies all other incoming traffic.
-
-A request from the internet that doesn't come from Front Door matches none of the first three rules, so the last rule drops it.
-
-<!-- Example (screenshot): NSG inbound rules, showing the AzureFrontDoor.Backend rule at priority 500 and DenyAllInBound. -->
 
 #### 2.5.5 Container registry
 
@@ -400,8 +379,6 @@ resource "azurerm_container_registry" "main" {
   admin_enabled       = false   # no password login
 }
 ```
-
-<!-- Example (terminal output): az acr repository show-tags -n acrminijdev --repository minijourney/server -o table, showing that each image tag is a Git commit. -->
 
 #### 2.5.6 Identities and role assignments
 
@@ -501,7 +478,7 @@ Figure 2. One request from the browser to a Pod. The large frame is the Worker N
 
 <!-- Figure 2 source: figures/figure-2-request-path.json, an archify architecture spec. Re-render and re-export the PNG with archify if the design changes. -->
 
-1. Browser to Front Door. The browser looks up the Front Door hostname and gets an anycast address, so it reaches a nearby Microsoft location. It connects over HTTPS on port 443.
+1. Browser to Front Door. The browser looks up the Front Door hostname, `minij-dev-bhgsaqageed6a2gt.z02.azurefd.net`, and gets an anycast address, so it reaches a nearby Microsoft location. It connects over HTTPS on port 443.
 2. Front Door to the Public IP. Front Door ends the HTTPS connection and adds the header `X-Azure-FDID` with our profile's ID. It then opens a new HTTP connection to `minij-gw-dev.westeurope.cloudapp.azure.com` on port 80, which resolves to `135.236.115.152`. This is the first proxy.
 3. Load Balancer to the Node. The Load Balancer forwards the packet to a Node without changing its destination, so the packet is still addressed to `135.236.115.152:80`. There is only one Node, so it is always the one that runs Traefik.
 4. NSG. The NSG on the Node subnet drops the packet unless it comes from Front Door's addresses. This is the first filter (section 3.4).
@@ -550,7 +527,7 @@ The AKS Pods are of two kinds, and section 2.2.4 says what each one does:
 - Agents. Every Node runs one copy of each of six AKS agents. A second Node would add six more Pods.
 - Services. AKS also runs cluster-wide services, such as the cluster DNS (`coredns`). These run once per cluster, on any Node.
 
-Nothing keeps our Pods apart from AKS's. During the same tests the Node used 6% of its CPU and 24% of its memory, so a separate Node for AKS's components would mostly sit idle. The autoscaler adds a second Node when the Pods' resource requests no longer fit on one.
+Our cluster has one Node Pool, named `system`. It is in System mode and accepts any Pod, so AKS's Pods and ours share it. During the same tests the Node used 6% of its CPU and 24% of its memory, so a separate Node for AKS's components would mostly sit idle. The autoscaler adds a second Node, the pool's maximum, when the Pods' resource requests no longer fit on one.
 
 <!-- Example (terminal output): kubectl get pods -A -o wide, showing every pod and the node it runs on. -->
 
@@ -558,13 +535,20 @@ Nothing keeps our Pods apart from AKS's. During the same tests the Node used 6% 
 
 | Range | Used for | Example |
 |---|---|---|
-| `10.224.0.0/16` | The Node subnet `aks-subnet`, in the VNet `10.224.0.0/12` that AKS creates | `10.224.0.4`, the Node |
+| `10.224.0.0/16` | The Node subnet `aks-subnet`, in the VNet `aks-vnet-13829910` (`10.224.0.0/12`) that AKS creates | `10.224.0.4`, the Node |
 | `10.244.0.0/16` | Pods (overlay, outside the VNet) | `10.244.0.240`, the Traefik Pod |
 | `10.51.0.0/16` | Kubernetes Services (virtual addresses) | `10.51.0.10`, the cluster DNS |
 
 Table 2. Address ranges.
 
-The ranges must not overlap, or routing would be ambiguous. We let AKS create the Node network, because nothing else in the project needs to share it. With the overlay, Pods take no addresses from it, so the subnet only has to fit the Nodes.
+The ranges must not overlap, or routing would be ambiguous. We let AKS create the Node network, because nothing else in the project needs to share it. With the overlay, Pods take no addresses from it, so the subnet only has to fit the Nodes. Azure keeps the first four addresses of every subnet for itself, which is why the Node's address is `10.224.0.4`.
+
+The Load Balancer, which AKS names `kubernetes`, has two Public IPs:
+
+- `135.236.115.152` has the name `minij-gw-dev.westeurope.cloudapp.azure.com`. It receives Front Door's traffic and passes it on to Traefik.
+- `20.13.98.178` has no name. AKS creates it with the cluster and uses it for traffic that the Nodes send out to the internet.
+
+<!-- Example (screenshot): the public IP in the MC_ resource group, showing its DNS name minij-gw-dev.westeurope.cloudapp.azure.com. -->
 
 ### 3.4 Restricting access
 
@@ -577,7 +561,18 @@ The cluster's Public IP can be reached from anywhere, so two filters protect it.
 
 Table 3. The two filters.
 
-The NSG stops anyone who calls the Public IP directly. It is not enough on its own, because Front Door's addresses are shared by every Front Door customer, and an attacker could point their own Front Door at our IP. The header check closes that gap, since only our Front Door sends our ID. Microsoft recommends this combination for origins that can't use Private Link [12]. The header check in turn depends on the NSG. The ID is not a secret, so without the NSG anyone who knew it could send the header themselves.
+The NSG is called `aks-agentpool-13829910-nsg` and sits on `aks-subnet`. Its incoming rules, in the order they are checked, are:
+
+1. Priority 500, written by AKS for Traefik's Service. It allows TCP traffic from `AzureFrontDoor.Backend` to `135.236.115.152` on port 80.
+2. Priority 65000, a default rule. It allows traffic from inside the VNet.
+3. Priority 65001, a default rule. It allows the Load Balancer's health probe.
+4. Priority 65500, a default rule. It denies all other incoming traffic.
+
+A request from the internet that doesn't come from Front Door matches none of the first three rules, so the last rule drops it.
+
+<!-- Example (screenshot): NSG inbound rules, showing the AzureFrontDoor.Backend rule at priority 500 and DenyAllInBound. -->
+
+The NSG alone is not enough, because Front Door's addresses are shared by every Front Door customer, and an attacker could point their own Front Door at our IP. The header check closes that gap, since only our Front Door sends our ID. Microsoft recommends this combination for origins that can't use Private Link [12]. The header check in turn depends on the NSG. The ID is not a secret, so without the NSG anyone who knew it could send the header themselves.
 
 ### 3.5 Why it looks like this
 
@@ -643,7 +638,7 @@ Section 2.5 shows the code for Front Door, the registry, and the role assignment
 
 ### 4.3 Cluster platform
 
-`deploy/deploy-local.sh` installs everything inside the cluster, in this order:
+`deploy/deploy-local.sh` first fetches the cluster's credentials with the administrator's own Entra ID login. It then installs everything inside the cluster, in this order:
 
 1. The Gateway API object types, version 1.6.1, with `kubectl apply --server-side`. They are not part of Kubernetes itself, and the Traefik chart doesn't include them.
 2. Traefik, chart version 42.1.3, with `helm upgrade --install`. Its settings are in `deploy/traefik/values.yaml`. Helm creates the Namespace `traefik`.
@@ -659,8 +654,6 @@ Traefik's Service has the type `LoadBalancer`, so AKS creates a Public IP for it
 ```
 
 The first gives the IP the hostname that Front Door points at. The script reads the label from Terraform's outputs, so Front Door's origin and the IP's name can't disagree. The second creates the NSG filter from section 3.4.
-
-Before these steps, the script fetches the cluster's credentials with the administrator's own Entra ID login.
 
 ### 4.4 Application
 
@@ -703,6 +696,8 @@ Figure 4. Who changes what. No arrow leads from GitHub to the cluster.
 <!-- Example (diagram): export Figure 4 as an image. -->
 
 The workflow `.github/workflows/build.yaml` runs when code under `server/` or `client/` changes on the `main` branch. It logs in to Azure with OIDC (section 2.6), builds the two images, and pushes them to the registry, tagged with the Git commit.
+
+The OIDC login needed one detail. GitHub sends this repository's tokens with numeric IDs in the subject, `repo:quang-pham-codeleap@173035195/minijourney@1454223792:environment:dev`, and Azure accepts a token only if the federated credential names that exact text.
 
 A deploy runs from a laptop with `deploy-local.sh`. The script builds its own images inside the registry with `az acr build`, so the laptop needs no Docker. It tags them with the commit and installs them with `helm upgrade --install --atomic`. If the new Pods aren't ready within five minutes, Helm rolls back to the previous revision. The deploy doesn't use the pipeline's images, so the pipeline mainly proves that every commit on `main` builds.
 
@@ -764,6 +759,8 @@ The second test starts inside the cluster because the NSG would block it from ou
 
 Pushing the commit `a34a5d7` to `main` started the build pipeline. The job ran for 52 seconds. It logged in to Azure with OIDC, then built and pushed both images, tagged with the full commit `a34a5d7c7ee79b0e0fd8312f82264743b70661f0`. The registry also held the images that the deploy script had built, tagged with the short commit `a34a5d7c7ee7`. The two sets of tags confirm that the deploy builds its own images (section 4.5).
 
+<!-- Example (terminal output): az acr repository show-tags -n acrminijdev --repository minijourney/server -o table, showing that each image tag is a Git commit. -->
+
 <!-- Example (screenshot): the GitHub Actions run page, showing the steps and their durations. -->
 
 <!-- Example (terminal output): helm history app -n app, showing the numbered revisions that a rollback uses. -->
@@ -773,8 +770,6 @@ Pushing the commit `a34a5d7` to `main` started the build pipeline. The job ran f
 | Does the GitHub identity hold exactly the roles `AcrPush` and `Reader`? | Yes | Pass |
 
 Table 7. Pipeline permission test.
-
-Setting up OIDC had one trap. GitHub sends this repository's tokens with numeric IDs in the subject, as in the subject above, and Azure accepts the token only if its configuration matches that exact text.
 
 ### 5.5 Rebuild (Q4)
 
