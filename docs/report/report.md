@@ -87,7 +87,7 @@ flowchart TB
     X1 <--> API
 ```
 
-Figure 1. The Control Plane and the Worker Node in this project. The autoscaler can add a second Node.
+Figure 1. The Control Plane and the Worker Node in this project.
 
 <!-- Example (diagram): Google Docs does not render mermaid. Export Figure 1 as an image. -->
 
@@ -104,7 +104,6 @@ Requests from users never pass through the Control Plane. They go straight to th
 
 The descriptions we send to Kubernetes are called objects. This project uses a few kinds:
 
-- A Pod runs one or more containers and has its own IP address.
 - A Deployment keeps a set number of Pods running and replaces them one by one during an update.
 - A Service gives a changing group of Pods one stable name and address. It finds its Pods by label and sends traffic only to Pods that pass their readiness check [2].
 - A Namespace is a named area of the cluster. Permissions can be limited to one Namespace.
@@ -265,8 +264,6 @@ Working with Helm then comes down to three things:
 
 <!-- Example (terminal output): helm list -A, showing our two releases, traefik (chart traefik-42.1.3) in the namespace traefik and app in the namespace app, with their revision numbers. A third release, aks-managed-overlay-upgrade-data in kube-system, belongs to AKS. -->
 
-Terraform builds everything in Azure and stops there. Everything inside the cluster is installed by the script `deploy/deploy-local.sh`, which runs kubectl and Helm from a laptop (section 4.3).
-
 ### 2.5 Azure services
 
 This section describes the Azure resources in the project. Each subsection starts with what creates the resource. Terraform creates the ones we configure ourselves, and AKS creates the rest when the cluster or a Kubernetes Service needs them (section 2.2.3).
@@ -275,9 +272,9 @@ This section describes the Azure resources in the project. Each subsection start
 
 Created by Terraform (`rg-minij-dev`) and by AKS (the `MC_` group, together with the cluster).
 
-A resource group is a folder for Azure resources. Permissions and costs can be read per group, and deleting a group deletes everything in it. Section 2.2.3 describes what each of our two groups holds. Terraform keeps its state in a file on the laptop that runs it, so the project needs no third group for it.
+A resource group is a folder for Azure resources. Permissions and costs can be read per group, and deleting a group deletes everything in it. Section 2.2.3 describes what each of our two groups holds.
 
-Deleting the cluster also deletes its `MC_` group. That is why tearing the stack down takes a single `terraform destroy` (section 4.1).
+Deleting the cluster also deletes its `MC_` group.
 
 <!-- Example (screenshot): the Azure portal's resource group list, showing rg-minij-dev and the MC_ group. -->
 
@@ -292,7 +289,7 @@ Front Door is Microsoft's global reverse proxy [10]. Browsers connect to an anyc
 - The origin is the server that requests are forwarded to.
 - The route decides which requests go to which origin, and over which protocol.
 
-Front Door comes in a Standard and a Premium tier. Only Premium can reach an origin over Private Link, a private connection into a Virtual Network, and our subscription allowed only Standard (section 1.3). These blocks, shortened from that file, create our Front Door:
+Front Door comes in a Standard and a Premium tier. Only Premium can reach an origin over Private Link, a private connection into a Virtual Network. These blocks, shortened from that file, create our Front Door:
 
 ```hcl
 resource "azurerm_cdn_frontdoor_profile" "main" {
@@ -329,7 +326,6 @@ Created by AKS, in the `MC_` group. The gateway IP and its Load Balancer rule ap
 
 A Public IP address is an Azure resource of its own:
 
-- It is an address that anyone on the internet can reach.
 - It can carry a DNS label, which gives it a name of the form `<label>.<region>.cloudapp.azure.com`.
 - A DNS label must be unique within its region.
 
@@ -353,7 +349,7 @@ Annotations on the Service control details such as the DNS label [11]. Section 4
 
 In minijourney, the Load Balancer is called `kubernetes`, and it has two Public IPs:
 
-- `135.236.115.152` has the name `minij-gw-dev.westeurope.cloudapp.azure.com`. It receives Front Door's traffic and passes it on to Traefik. The address changes every time the stack is rebuilt, but the name stays.
+- `135.236.115.152` has the name `minij-gw-dev.westeurope.cloudapp.azure.com`. It receives Front Door's traffic and passes it on to Traefik.
 - `20.13.98.178` has no name. AKS creates it with the cluster and uses it for traffic that the Nodes send out to the internet.
 
 <!-- Example (screenshot): the public IP in the MC_ resource group, showing its DNS name minij-gw-dev.westeurope.cloudapp.azure.com. -->
@@ -371,7 +367,7 @@ A network security group (NSG) is Azure's firewall for virtual machines, and it 
 
 A rule can name a service tag instead of an address range. A service tag is a list of IP ranges that Microsoft keeps up to date for one of its services. `AzureFrontDoor.Backend` is the tag for the addresses that Front Door uses to reach origins [12].
 
-When AKS creates the network itself, as here, it attaches its NSG to the Node subnet. If we brought our own subnet, AKS would leave that subnet alone and change only the NSG settings of the network interfaces [13]. AKS also writes the NSG's rules, based on the Services in the cluster.
+When AKS creates the network itself, as here, it attaches its NSG to the Node subnet. If we brought our own subnet, AKS would leave that subnet alone and change only the NSG settings of the network interfaces [13].
 
 In minijourney, the NSG is called `aks-agentpool-13829910-nsg` and sits on `aks-subnet`. Its incoming rules, in the order they are checked, are:
 
@@ -390,7 +386,6 @@ Created by Terraform, in `infra/azure/azure_container_registry.tf`.
 
 Azure Container Registry is a private registry for container images:
 
-- Our images are not public. Only identities with the right role can use them.
 - We use the Basic tier, the cheapest one.
 - Password login is turned off, so every pull and push needs an Azure identity with the right role (section 2.5.6).
 
@@ -406,11 +401,6 @@ resource "azurerm_container_registry" "main" {
 }
 ```
 
-In minijourney, the registry is used in two directions:
-
-- The build pipeline and the deploy script build the images and push them, each tagged with the Git commit it was built from.
-- The Nodes pull the images when they start a Pod.
-
 <!-- Example (terminal output): az acr repository show-tags -n acrminijdev --repository minijourney/server -o table, showing that each image tag is a Git commit. -->
 
 #### 2.5.6 Identities and role assignments
@@ -420,14 +410,14 @@ Created by Terraform, except the kubelet identity, which AKS creates together wi
 Azure decides who may do what with two building blocks:
 
 - A managed identity is an Azure account for a program instead of a person, so the program never handles a password.
-- A role assignment gives one identity one role on one scope. It answers three questions: who, what, and where.
+- A role assignment gives one identity one role on one scope.
 
 The scope can be a resource group or a single resource.
 
 Three identities matter in this project:
 
 - The Nodes use the cluster's kubelet identity to pull images from the registry.
-- The pipeline uses a managed identity for GitHub to push images. It has no access to the cluster.
+- The pipeline uses a managed identity for GitHub to push images.
 - The administrator uses their own account to run Terraform, deploy into the cluster, and manage it.
 
 This assignment, from `infra/azure/azure_aks.tf`, lets the Nodes pull from the registry:
@@ -461,7 +451,7 @@ role_assignments = {
 }
 ```
 
-`AcrPush` lets the pipeline push images. `Reader` lets `az acr login` look the registry up by name. Neither gives any access to the cluster.
+`AcrPush` lets the pipeline push images. `Reader` lets `az acr login` look the registry up by name.
 
 <!-- Example (terminal output): az role assignment list --all --assignee <GitHub identity principal ID> -o table, showing exactly AcrPush and Reader. -->
 
@@ -495,7 +485,7 @@ federated_credential = {
 }
 ```
 
-The identity accepts only tokens issued by GitHub whose subject names our repository and the environment `dev`. Our pipeline uses this login only to push images (section 4.5).
+The identity accepts only tokens issued by GitHub whose subject names our repository and the environment `dev`.
 
 <!-- Example (screenshot): the GitHub identity's federated credential in the Azure portal, showing the subject that Azure trusts. -->
 
@@ -503,7 +493,7 @@ The identity accepts only tokens issued by GitHub whose subject names our reposi
 
 ### 3.1 Following one request
 
-A request from the browser to the API passes two proxies and one address translation. Figure 2 shows the path of one request, `GET /api/hello`, in six numbered steps, and the list below follows the same numbers.
+Figure 2 shows the path of one request, `GET /api/hello`, in six numbered steps, and the list below follows the same numbers.
 
 ![One request from the browser to the API, in six numbered steps: Front Door, the Public IP and Load Balancer, the NSG, then the iptables rules, the Traefik Pod and the application's Pods inside the Worker Node. The Control Plane sits outside the path and sends rules to the kube-proxy Pod and the Traefik Pod](figures/figure-2-request-path.png)
 
@@ -533,14 +523,14 @@ Four more points complete the picture:
 
 - The response. The API answers with JSON and its version, and the response goes back the same way.
 - The API's Service. Traefik uses it only as a list of ready Pods and connects to a Pod directly, so the Service is not a hop.
-- The Control Plane. It gave the kube-proxy Pod the Services and the Traefik Pod the HTTPRoutes ahead of time, as the dashed arrows show. No request passes through it (section 2.1).
+- The Control Plane. It gave the kube-proxy Pod the Services and the Traefik Pod the HTTPRoutes ahead of time, as the dashed arrows show.
 - A second Node. If the autoscaler adds one and the Load Balancer picks it at step 3, that Node's iptables rules make the same changes as in step 5 and forward the packet to Traefik's Node.
 
 Section 5.2 shows how we checked these steps on the running system.
 
 ### 3.2 What runs where
 
-The cluster has one Node, and every Pod runs on it. On 29 December it ran 17 Pods, and only three of them were ours.
+The cluster has one Node, and every Pod runs on it. During the tests in chapter 5 it ran 17 Pods, and only three of them were ours.
 
 ```mermaid
 flowchart LR
@@ -560,7 +550,7 @@ The AKS Pods are of two kinds, and section 2.2.4 says what each one does:
 - Agents. Every Node runs one copy of each of six AKS agents. A second Node would add six more Pods.
 - Services. AKS also runs cluster-wide services, such as the cluster DNS (`coredns`). These run once per cluster, on any Node.
 
-Nothing keeps our Pods apart from AKS's. On 29 December the Node used 6% of its CPU and 24% of its memory, so a separate Node for AKS's components would mostly sit idle. The autoscaler adds a second Node when the Pods' resource requests no longer fit on one.
+Nothing keeps our Pods apart from AKS's. During the same tests the Node used 6% of its CPU and 24% of its memory, so a separate Node for AKS's components would mostly sit idle. The autoscaler adds a second Node when the Pods' resource requests no longer fit on one.
 
 <!-- Example (terminal output): kubectl get pods -A -o wide, showing every pod and the node it runs on. -->
 
@@ -593,13 +583,13 @@ The NSG stops anyone who calls the Public IP directly. It is not enough on its o
 
 AKS instead of one virtual machine. A virtual machine behind Front Door would cost about €115 a month instead of about €135, and it would be simpler to run. We chose AKS because the course is about the networking layers that a virtual machine or a fully managed service would hide. For this application alone, AKS costs more than it needs to.
 
-A Public IP instead of a private connection. The cleanest design would give the cluster no public address, and Front Door would reach it through Private Link. That needs the Premium tier of Front Door, which the subscription didn't allow. With a Public IP, the two filters in section 3.4 are necessary.
+A Public IP instead of a private connection. The cleanest design would give the cluster no public address, and Front Door would reach it through Private Link. That needs the Premium tier, which section 1.3 rules out. With a Public IP, the two filters in section 3.4 are necessary.
 
 HTTPS only up to Front Door. Front Door provides the certificate, so the cluster needs none. The cost is that the hop from Front Door to the cluster is plain HTTP. We accepted that for a test environment.
 
 A fixed hostname instead of a fixed IP. AKS creates the Public IP and deletes it when the cluster is rebuilt, so the address changes. Front Door therefore points at the IP's hostname, `minij-gw-dev.westeurope.cloudapp.azure.com`, which stays the same. A fixed IP created in Terraform would need two more annotations on Traefik's Service, `azure-pip-name` and `azure-load-balancer-resource-group`, and the Network Contributor role on `rg-minij-dev` for the cluster's identity. One risk remains. Hostnames like this are unique within an Azure region, so if someone else takes `minij-gw-dev` while our stack is deleted, we have to choose a new one.
 
-One Node Pool instead of two. AKS recommends a separate System Pool for its own components [3]. For a cluster this small, a second pool doubled the Node cost and kept a mostly idle Node running. AKS's Pods and ours therefore share one pool that scales from one to two Nodes. This pool is below Microsoft's minimums for production, which are at least two Nodes and machines with at least 4 vCPUs [3]. That is acceptable for a test environment, but not for a real one.
+One Node Pool instead of two. AKS recommends a separate System Pool for its own components [3]. For a cluster this small, a second pool doubled the Node cost and kept a mostly idle Node running. Our single pool is below Microsoft's minimums for production, which are at least two Nodes and machines with at least 4 vCPUs [3]. That is acceptable for a test environment, but not for a real one.
 
 Deploys from a laptop instead of from the pipeline. Deploying from GitHub Actions would give its identity rights in two systems: an Azure role for the Namespace `app`, and a separate Kubernetes role for HTTPRoutes, which the Azure role doesn't cover. Deploying from a laptop uses the administrator's own login, so the pipeline needs no access to the cluster at all. The cost is that a deploy is a manual step.
 
@@ -619,7 +609,7 @@ Table 4. Build steps.
 
 Each step converges. It compares what exists with the code and changes only the difference, so running `up.sh` again on a live stack changes only what the code changed. After a failure, the whole script can simply run again. Terraform's state is a file on the laptop that runs the script. One person builds the stack from one laptop, so a shared copy in Azure would add a storage account without solving a problem.
 
-Tearing down is one command, `infra/scripts/destroy.sh`, which runs `terraform destroy`. Deleting the cluster deletes its `MC_` group, including Traefik's Public IP and Load Balancer, so nothing inside the cluster has to be removed first.
+Tearing down is one command, `infra/scripts/destroy.sh`, which runs `terraform destroy`. Deleting the cluster deletes its `MC_` group (section 2.5.1), and with it Traefik's Public IP and Load Balancer, so nothing inside the cluster has to be removed first.
 
 ### 4.2 Azure resources
 
@@ -647,8 +637,6 @@ resource "azurerm_kubernetes_cluster" "main" {
 }
 ```
 
-The only Node Pool, `system`, accepts any Pod, so AKS's components and the application share it. The cluster autoscaler keeps between one and two Nodes.
-
 <!-- Example (screenshot): AKS cluster, Networking page, showing Azure CNI Overlay and the pod and service ranges. -->
 
 Section 2.5 shows the code for Front Door, the registry, and the role assignments. At this point the cluster exists, but nothing answers at the gateway hostname yet.
@@ -672,7 +660,7 @@ Traefik's Service has the type `LoadBalancer`, so AKS creates a Public IP for it
 
 The first gives the IP the hostname that Front Door points at. The script reads the label from Terraform's outputs, so Front Door's origin and the IP's name can't disagree. The second creates the NSG filter from section 3.4.
 
-Before these steps, the script fetches the cluster's credentials with the administrator's own Entra ID login. It also builds both images inside the registry with `az acr build`, so the laptop needs no Docker.
+Before these steps, the script fetches the cluster's credentials with the administrator's own Entra ID login.
 
 ### 4.4 Application
 
@@ -692,7 +680,7 @@ A second rule sends all other paths to the web page, with the same header check.
 
 ### 4.5 Build pipeline
 
-Changes reach Azure along two paths. An administrator runs `up.sh`, or `deploy-local.sh` on its own, from a laptop with their own Entra ID login. GitHub Actions only builds images.
+Changes reach Azure along two paths, shown in Figure 4.
 
 ```mermaid
 flowchart LR
@@ -714,11 +702,9 @@ Figure 4. Who changes what. No arrow leads from GitHub to the cluster.
 
 <!-- Example (diagram): export Figure 4 as an image. -->
 
-The workflow `.github/workflows/build.yaml` runs when code under `server/` or `client/` changes on the `main` branch. It logs in to Azure with OIDC (section 2.6), builds the two images, and pushes them to the registry, tagged with the Git commit. It doesn't deploy anything.
+The workflow `.github/workflows/build.yaml` runs when code under `server/` or `client/` changes on the `main` branch. It logs in to Azure with OIDC (section 2.6), builds the two images, and pushes them to the registry, tagged with the Git commit.
 
-A deploy runs from a laptop with `deploy-local.sh`. The script builds its own images with `az acr build`, tags them with the commit, and installs them with `helm upgrade --install --atomic`. If the new Pods aren't ready within five minutes, Helm rolls back to the previous revision. The deploy doesn't use the pipeline's images, so the pipeline mainly proves that every commit on `main` builds.
-
-The pipeline's identity can push images and read the resource group, and nothing else. It has no access to the cluster. Appendix B lists all permissions.
+A deploy runs from a laptop with `deploy-local.sh`. The script builds its own images inside the registry with `az acr build`, so the laptop needs no Docker. It tags them with the commit and installs them with `helm upgrade --install --atomic`. If the new Pods aren't ready within five minutes, Helm rolls back to the previous revision. The deploy doesn't use the pipeline's images, so the pipeline mainly proves that every commit on `main` builds.
 
 ## 5. Results
 
@@ -776,12 +762,7 @@ The second test starts inside the cluster because the NSG would block it from ou
 
 ### 5.4 Build and deploy (Q3)
 
-The pipeline and the deploy use different logins, and neither stores a password:
-
-- The GitHub identity accepts only tokens whose subject names our repository and the environment `dev`. Its federated credential trusts the subject `repo:quang-pham-codeleap@173035195/minijourney@1454223792:environment:dev`.
-- The deploy runs from a laptop with the administrator's own Entra ID login (section 4.3). The deploy on 29 December installed the commit `a34a5d7c7ee7`, which `/api/hello` returned (section 5.2).
-
-On 29 December, pushing the commit `a34a5d7` to `main` started the build pipeline. The job ran for 52 seconds. It logged in to Azure with OIDC, then built and pushed both images, tagged with the full commit `a34a5d7c7ee79b0e0fd8312f82264743b70661f0`. The registry also held the images that the deploy script had built, tagged with the short commit `a34a5d7c7ee7`, which shows that the deploy doesn't use the pipeline's images.
+Pushing the commit `a34a5d7` to `main` started the build pipeline. The job ran for 52 seconds. It logged in to Azure with OIDC, then built and pushed both images, tagged with the full commit `a34a5d7c7ee79b0e0fd8312f82264743b70661f0`. The registry also held the images that the deploy script had built, tagged with the short commit `a34a5d7c7ee7`. The two sets of tags confirm that the deploy builds its own images (section 4.5).
 
 <!-- Example (screenshot): the GitHub Actions run page, showing the steps and their durations. -->
 
@@ -797,11 +778,16 @@ Setting up OIDC had one trap. GitHub sends this repository's tokens with numeric
 
 ### 5.5 Rebuild (Q4)
 
-The whole stack was deleted and rebuilt from code on 29 December 2026. Terraform created the resource group at 11:20 local time, and Helm finished installing Traefik and the application at 11:28, about eight minutes later. A second deploy at 11:48 upgraded both Helm releases. All the tests in sections 5.2 to 5.4 ran on this rebuilt stack and passed.
+The whole stack was deleted and rebuilt from code. Terraform created the resource group at 11:20 local time, and Helm finished installing Traefik and the application at 11:28, about eight minutes later. A second deploy at 11:48 upgraded both Helm releases. All the tests in sections 5.2 to 5.4 ran on this rebuilt stack and passed.
 
 ### 5.6 Answers and limitations
 
-The four questions have these answers. A request reaches a Pod through two reverse proxies, Front Door and Traefik, and one address translation by iptables rules that kube-proxy writes (Q1). Front Door is the only way in because the NSG admits only Front Door and the header check admits only our Front Door, and the tests confirmed both (Q2). GitHub Actions builds and pushes images with a short-lived OIDC token and has no access to the cluster, and a person deploys with their own Entra ID login, so no password is stored anywhere (Q3). The whole system was rebuilt from code in about eight minutes and passed all checks (Q4).
+The four questions have these answers:
+
+- Q1. A request passes two reverse proxies, Front Door and Traefik, and one address translation on the Node. The iptables rules in section 5.2 show the translation.
+- Q2. The NSG drops traffic that doesn't come from Front Door, and the header check rejects requests from any other Front Door profile. One test per filter confirmed this (section 5.3).
+- Q3. No password is stored anywhere. The pipeline logs in with a short-lived OIDC token and can only push images, and a person deploys with their own Entra ID login (section 5.4).
+- Q4. Yes. The stack was rebuilt from code in about eight minutes and passed every test (section 5.5).
 
 The design has these limitations:
 
