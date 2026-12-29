@@ -6,7 +6,7 @@ System and Network Administration, project report
 
 <!-- Live values in chapters 2, 3 and 5 come from the stack running on 29 Dec 2026 (gateway IP 135.236.115.152). They change on every rebuild; if you rebuild before taking screenshots, update them with kubectl get nodes,pods,svc -A -o wide and az network public-ip list on the MC_ group. -->
 
-<!-- Search for "Example (" to find every place that needs a screenshot, a terminal output, or an exported diagram. Take all screenshots and outputs in one session on the rebuilt stack, so the addresses match. -->
+<!-- The images in figures/ were captured in one session on 29 Dec 2026 from the live stack. Diagram sources are figures/*.mmd, rendered with mermaid.ink. The remaining "Example (" comments need a fresh deploy to capture. -->
 
 ## Abstract
 
@@ -61,35 +61,19 @@ A Node is one machine, physical or virtual, that runs a container runtime and a 
 
 The kubelet asks the Control Plane which Pods its Node should run and starts them. In our cluster, every Worker Node is an Azure virtual machine.
 
-<!-- Example (terminal output): kubectl get nodes -o wide, showing the single node, its internal IP in 10.224.0.0/16, and its OS image. It shows that a node is an ordinary virtual machine. -->
+![The cluster's single Node, with its address in the Node subnet and its OS image.](figures/cli-nodes.png)
+
+Figure 1. The cluster's single Node, with its address in the Node subnet and its OS image.
 
 A Pod is how Kubernetes runs an application. It wraps one or more containers. Each of our Pods holds exactly one, so for this project a Pod is roughly the same as a container. Each Pod gets its own IP address.
 
-<!-- Example (terminal output): kubectl get pods -n app -o wide, showing the API and web page pods, READY 1/1 (one container each), their pod IPs in 10.244.0.0/16, and the node they run on. -->
+![The API and web page Pods, each with one ready container and an address from the Pod range.](figures/cli-app-pods.png)
 
-```mermaid
-flowchart TB
-    U["kubectl, Helm"] --> API
-    subgraph CP["Control Plane (operated by Azure)"]
-        API["API server"]
-        DB[("etcd")]
-        SCH["Scheduler"]
-        CM["Controller manager"]
-        API <--> DB
-        SCH <--> API
-        CM <--> API
-    end
-    subgraph W1["Worker Node (System Pool)"]
-        K1["kubelet"] --> P1["Traefik, the application,<br/>and AKS's own Pods"]
-        X1["kube-proxy"]
-    end
-    K1 <--> API
-    X1 <--> API
-```
+Figure 2. The API and web page Pods, each with one ready container and an address from the Pod range.
 
-Figure 1. The Control Plane and the Worker Node in this project.
+![The Control Plane and the Worker Node in this project.](figures/figure-control-plane.png)
 
-<!-- Example (diagram): Google Docs does not render mermaid. Export Figure 1 as an image. -->
+Figure 3. The Control Plane and the Worker Node in this project.
 
 When we deploy a new version of the API, four things happen:
 
@@ -108,7 +92,9 @@ The descriptions we send to Kubernetes are called objects. This project uses a f
 - A Service gives a changing group of Pods one stable name and address. It finds its Pods by label and sends traffic only to Pods that pass their readiness check [2].
 - A Namespace is a named area of the cluster. Permissions can be limited to one Namespace.
 
-<!-- Example (terminal output): kubectl get namespaces, then kubectl get deployments,services,pods -n app, showing the two Deployments, the two Services with their cluster addresses, and the pods behind them. -->
+![The Namespaces, and the Deployments, Services, and Pods in the Namespace app.](figures/cli-app-objects.png)
+
+Figure 4. The Namespaces, and the Deployments, Services, and Pods in the Namespace app.
 
 ### 2.2 What AKS adds to Kubernetes
 
@@ -123,7 +109,9 @@ We work with AKS through two different APIs:
 - Azure's API. Terraform and the `az` tool use it to manage the cluster as an Azure resource: its Node Pool, machine size, version, and who may log in.
 - The Kubernetes API, served by the Control Plane. `kubectl` and Helm use it to manage what runs inside the cluster: Deployments, Services, and HTTPRoutes.
 
-<!-- Example (terminal output): the two APIs side by side. Azure's API: az aks show -g rg-minij-dev -n aks-minij-dev --query "{version:kubernetesVersion, pool:agentPoolProfiles[0].name, fqdn:fqdn}" -o table. The Kubernetes API: kubectl cluster-info, showing the control plane address ending in hcp.westeurope.azmk8s.io. -->
+![The same cluster through Azure's API (az) and through the Kubernetes API (kubectl).](figures/cli-two-apis.png)
+
+Figure 5. The same cluster through Azure's API (az) and through the Kubernetes API (kubectl).
 
 #### 2.2.2 Node Pools
 
@@ -134,7 +122,9 @@ AKS groups the Worker Nodes into Node Pools of identical machines. Kubernetes it
 
 A System Pool is still made of Worker Nodes. It has nothing to do with the Control Plane.
 
-<!-- Example (terminal output): az aks nodepool list -g rg-minij-dev --cluster-name aks-minij-dev -o table, showing the pool system in mode System, size Standard_D2as_v6, between 1 and 2 nodes. Next to it, kubectl get nodes -L kubernetes.azure.com/agentpool,kubernetes.azure.com/mode, showing the same pool from the Kubernetes side. -->
+![The Node Pool system from Azure's side and from the Kubernetes side.](figures/cli-node-pool.png)
+
+Figure 6. The Node Pool system from Azure's side and from the Kubernetes side.
 
 #### 2.2.3 Two resource groups
 
@@ -143,7 +133,9 @@ The project's Azure resources, which section 2.5 describes one by one, sit in tw
 - `rg-minij-dev` holds what Terraform declares: the cluster object `aks-minij-dev`, the registry `acrminijdev`, Front Door `afd-minij-dev`, and the GitHub identity `id-minij-github-dev`.
 - `MC_rg-minij-dev_aks-minij-dev_westeurope` holds what AKS creates by itself: the Node virtual machines, the VNet, the Load Balancer `kubernetes`, the NSG, two Public IPs, and the kubelet identity `aks-minij-dev-agentpool`. AKS owns this group. We change it only through Kubernetes objects or AKS settings, never by hand.
 
-<!-- Example (terminal output): az resource list -g MC_rg-minij-dev_aks-minij-dev_westeurope -o table, showing the scale set, the VNet, the load balancer kubernetes, the NSG, the two public IPs, and the kubelet identity. -->
+![The resources that AKS created in the MC_ group.](figures/cli-mc-resources.png)
+
+Figure 7. The resources that AKS created in the MC_ group.
 
 #### 2.2.4 AKS's own Pods
 
@@ -159,11 +151,13 @@ AKS also runs its own Pods in the Namespace `kube-system`. Some connect Kubernet
 
 The Azure cloud provider is not in this list. It runs with the Control Plane, outside our subscription, and creates Azure resources for Services that need them (section 2.5.3).
 
-<!-- Example (terminal output): kubectl get pods -n kube-system -o wide, showing the AKS pods from the list above, all on the one node. -->
+![AKS's own Pods in kube-system, all on the one Node.](figures/cli-kube-system-pods.png)
+
+Figure 8. AKS's own Pods in kube-system, all on the one Node.
 
 ### 2.3 Networking
 
-This section explains the networking ideas that the rest of the report uses, first in general and then inside Kubernetes. Section 2.5 shows Azure's version of the general ideas in sections 2.3.1 to 2.3.3.
+This section explains the networking ideas that the rest of the report uses, first in general and then inside Kubernetes.
 
 #### 2.3.1 Addresses and ranges
 
@@ -199,7 +193,9 @@ kube-proxy handles that last step, as in any standard Kubernetes cluster:
 - When a packet arrives for a Service address, such as the cluster's Public IP, the kernel applies those rules and rewrites the destination to a ready Pod [5]. This is DNAT.
 - The packet never passes through the kube-proxy Pod itself. That Pod only writes the rules.
 
-<!-- Example (terminal output): kubectl get services -A, showing cluster addresses in 10.51.0.0/16 and Traefik's Service as the only one of type LoadBalancer with an external IP. Add kubectl get endpointslices -n app, showing that each Service points at its pod's address. -->
+![All Services, with Traefik's as the only LoadBalancer, and the EndpointSlices that list the Pod addresses.](figures/cli-services.png)
+
+Figure 9. All Services, with Traefik's as the only LoadBalancer, and the EndpointSlices that list the Pod addresses.
 
 #### 2.3.5 HTTP routing inside the cluster
 
@@ -216,9 +212,13 @@ The reverse proxy is Traefik [7]. It belongs to neither Kubernetes nor Azure, an
 - Requests reach it through its own Service of type `LoadBalancer`. That Service is what gives the cluster its Public IP (section 2.5.3).
 - For each request, it finds the matching rule and connects directly to a ready Pod behind that rule's Service.
 
-<!-- Example (terminal output): kubectl get pods -n traefik -o wide, showing the single Traefik pod and the node it runs on. -->
+![The single Traefik Pod.](figures/cli-traefik-pod.png)
 
-<!-- Example (terminal output): kubectl get gateway -n traefik and kubectl get httproute -n app, showing the Gateway traefik-gateway as PROGRAMMED and the route app as accepted. kubectl describe httproute app -n app adds the two rules with their path and header matches. -->
+Figure 10. The single Traefik Pod.
+
+![The Gateway, the HTTPRoute, and its two rules with their path and header matches. The Front Door ID is masked.](figures/cli-gateway-route.png)
+
+Figure 11. The Gateway, the HTTPRoute, and its two rules with their path and header matches. The Front Door ID is masked.
 
 ### 2.4 Terraform and Helm
 
@@ -258,7 +258,9 @@ We use Helm for two charts:
 
 `helm upgrade --install` installs the chart, or upgrades it if it is already installed. Every install or upgrade is saved as a numbered revision, and `helm rollback` returns to an earlier revision if a new one is bad [9].
 
-<!-- Example (terminal output): helm list -A, showing our two releases, traefik (chart traefik-42.1.3) in the namespace traefik and app in the namespace app, with their revision numbers. A third release, aks-managed-overlay-upgrade-data in kube-system, belongs to AKS. -->
+![Our two Helm releases, and a third that AKS manages.](figures/cli-helm-list.png)
+
+Figure 12. Our two Helm releases, and a third that AKS manages.
 
 ### 2.5 Azure services
 
@@ -270,7 +272,9 @@ Created by Terraform (`rg-minij-dev`) and by AKS (the `MC_` group, together with
 
 A resource group is a folder for Azure resources. Permissions and costs can be read per group, and deleting a group deletes everything in it. Section 2.2.3 describes what each of our two groups holds. Deleting the cluster also deletes its `MC_` group.
 
-<!-- Example (screenshot): the Azure portal's resource group list, showing rg-minij-dev and the MC_ group. -->
+![The project's two resource groups in the Azure portal, filtered by name.](figures/portal-resource-groups.png)
+
+Figure 13. The project's two resource groups in the Azure portal, filtered by name.
 
 #### 2.5.2 Azure Front Door
 
@@ -312,7 +316,9 @@ resource "azurerm_cdn_frontdoor_route" "default" {
 
 The route accepts every path, redirects HTTP to HTTPS, and forwards to the origin over plain HTTP. The origin is the hostname of the cluster's Public IP, described next.
 
-<!-- Example (screenshot): Front Door manager, showing the endpoint, the route, and the origin with the gateway hostname. -->
+![Front Door manager, with the endpoint and the route default, which forwards to the origin group og-gateway.](figures/portal-front-door-manager.png)
+
+Figure 14. Front Door manager, with the endpoint and the route default, which forwards to the origin group og-gateway.
 
 #### 2.5.3 Public IP and Load Balancer
 
@@ -424,7 +430,9 @@ role_assignments = {
 
 `AcrPush` lets the pipeline push images. `Reader` lets `az acr login` look the registry up by name.
 
-<!-- Example (terminal output): az role assignment list --all --assignee <GitHub identity principal ID> -o table, showing exactly AcrPush and Reader. -->
+![The GitHub identity's two role assignments.](figures/cli-github-roles.png)
+
+Figure 15. The GitHub identity's two role assignments.
 
 The administrator's access is also in `infra/azure/azure_aks.tf`. This assignment lets the person who runs Terraform manage the cluster and deploy into it:
 
@@ -438,7 +446,9 @@ resource "azurerm_role_assignment" "user_aks_cluster_admin" {
 
 `principal_id` is whoever is logged in to Azure when Terraform runs. The assignment is needed because the cluster has no local admin account, and being an owner of the Azure subscription gives no rights inside Kubernetes.
 
-<!-- Example (terminal output): kubectl auth whoami, showing that kubectl acts as your Entra ID account, and kubectl auth can-i create deployments -n app, answering yes. -->
+![kubectl acts as the administrator's Entra ID account, which may create Deployments in app.](figures/cli-auth.png)
+
+Figure 16. kubectl acts as the administrator's Entra ID account, which may create Deployments in app.
 
 Appendix B lists every role assignment.
 
@@ -458,19 +468,21 @@ federated_credential = {
 
 The identity accepts only tokens issued by GitHub whose subject names our repository and the environment `dev`.
 
-<!-- Example (screenshot): the GitHub identity's federated credential in the Azure portal, showing the subject that Azure trusts. -->
+![The federated credential and the exact subject that Azure trusts.](figures/portal-federated-credential.png)
+
+Figure 17. The federated credential and the exact subject that Azure trusts.
 
 ## 3. Architecture
 
 ### 3.1 Following one request
 
-Figure 2 shows the path of one request, `GET /api/hello`, in six numbered steps, and the list below follows the same numbers.
+Figure 18 shows the path of one request, `GET /api/hello`, in six numbered steps, and the list below follows the same numbers.
 
 ![One request from the browser to the API, in six numbered steps: Front Door, the Public IP and Load Balancer, the NSG, then the iptables rules, the Traefik Pod and the application's Pods inside the Worker Node. The Control Plane sits outside the path and sends rules to the kube-proxy Pod and the Traefik Pod](figures/figure-2-request-path.png)
 
-Figure 2. One request from the browser to a Pod. The large frame is the Worker Node, an Azure virtual machine that AKS keeps in the `MC_` group. The tag under each box says what creates it: Terraform, AKS, or Helm. The figure shows ports and address ranges instead of single addresses, because the addresses change on every rebuild. The list below uses the addresses of the stack tested in chapter 5.
+Figure 18. One request from the browser to a Pod. The large frame is the Worker Node, an Azure virtual machine that AKS keeps in the `MC_` group. The tag under each box says what creates it: Terraform, AKS, or Helm. The figure shows ports and address ranges instead of single addresses, because the addresses change on every rebuild. The list below uses the addresses of the stack tested in chapter 5.
 
-<!-- Figure 2 source: figures/figure-2-request-path.json, an archify architecture spec. Re-render and re-export the PNG with archify if the design changes. -->
+<!-- Source of the request-path figure: figures/figure-2-request-path.json, an archify architecture spec. Re-render and re-export the PNG with archify if the design changes. -->
 
 1. Browser to Front Door. The browser looks up the Front Door hostname, `minij-dev-bhgsaqageed6a2gt.z02.azurefd.net`, and connects over HTTPS on port 443 to a nearby Microsoft location (section 2.5.2).
 2. Front Door to the Public IP. Front Door ends the HTTPS connection and adds the header `X-Azure-FDID` with our profile's ID. It then opens a new HTTP connection to `minij-gw-dev.westeurope.cloudapp.azure.com` on port 80, which resolves to `135.236.115.152`. This is the first proxy.
@@ -501,18 +513,9 @@ Section 5.2 shows how we checked these steps on the running system.
 
 The cluster has one Node, and every Pod runs on it. During the tests in chapter 5 it ran 17 Pods, and only three of them were ours.
 
-```mermaid
-flowchart LR
-    subgraph N["Node in the System Pool"]
-        W0["Ours (3)<br/>traefik, app-client, app-server"]
-        W1["AKS agents, one per Node (6)<br/>kube-proxy, azure-cns, azure-ip-masq-agent,<br/>cloud-node-manager, 2 storage drivers"]
-        W2["AKS services (8)<br/>coredns ×2, coredns-autoscaler,<br/>konnectivity-agent ×2, konnectivity-agent-autoscaler,<br/>metrics-server ×2"]
-    end
-```
+![The Pods on the Node.](figures/figure-pods-on-node.png)
 
-Figure 3. The Pods on the Node.
-
-<!-- Example (diagram): export Figure 3 as an image. -->
+Figure 19. The Pods on the Node.
 
 The AKS Pods are of two kinds, and section 2.2.4 says what each one does:
 
@@ -521,7 +524,9 @@ The AKS Pods are of two kinds, and section 2.2.4 says what each one does:
 
 Our cluster has one Node Pool, named `system`. It is in System mode and accepts any Pod, so AKS's Pods and ours share it. During the same tests the Node used 6% of its CPU and 24% of its memory, so a separate Node for AKS's components would mostly sit idle. The autoscaler adds a second Node, the pool's maximum, when the Pods' resource requests no longer fit on one.
 
-<!-- Example (terminal output): kubectl get pods -A -o wide, showing every pod and the node it runs on. -->
+![Every Pod in the cluster and the Node it runs on.](figures/cli-all-pods.png)
+
+Figure 20. Every Pod in the cluster and the Node it runs on.
 
 ### 3.3 Address plan
 
@@ -540,7 +545,9 @@ The Load Balancer `kubernetes` (section 2.2.3) has two Public IPs:
 - `135.236.115.152`, the gateway IP, has the name `minij-gw-dev.westeurope.cloudapp.azure.com`. It receives Front Door's traffic and passes it on to Traefik.
 - `20.13.98.178` has no name. AKS creates it with the cluster and uses it for traffic that the Nodes send out to the internet.
 
-<!-- Example (screenshot): the public IP in the MC_ resource group, showing its DNS name minij-gw-dev.westeurope.cloudapp.azure.com. -->
+![The gateway IP and its DNS name in the Azure portal.](figures/portal-public-ip.png)
+
+Figure 21. The gateway IP and its DNS name in the Azure portal.
 
 ### 3.4 Restricting access
 
@@ -562,7 +569,9 @@ The NSG is called `aks-agentpool-13829910-nsg` and sits on `aks-subnet`. Its inc
 
 A request from the internet that doesn't come from Front Door matches none of the first three rules, so the last rule drops it.
 
-<!-- Example (screenshot): NSG inbound rules, showing the AzureFrontDoor.Backend rule at priority 500 and DenyAllInBound. -->
+![The NSG's inbound rules in the Azure portal.](figures/portal-nsg-inbound.png)
+
+Figure 22. The NSG's inbound rules in the Azure portal.
 
 The NSG alone is not enough, because Front Door's addresses are shared by every Front Door customer, and an attacker could point their own Front Door at our IP. The header check closes that gap, since only our Front Door sends our ID. Microsoft recommends this combination for origins that can't use Private Link [12]. The header check in turn depends on the NSG. The ID is not a secret, so without the NSG anyone who knew it could send the header themselves.
 
@@ -626,7 +635,9 @@ resource "azurerm_kubernetes_cluster" "main" {
 
 We set no `network_data_plane`, so AKS uses its default data plane, kube-proxy with iptables, rather than Cilium.
 
-<!-- Example (screenshot): AKS cluster, Networking page, showing Azure CNI Overlay and the pod and service ranges. -->
+![The cluster's Networking page, with Azure CNI Overlay and the Pod and Service ranges.](figures/portal-aks-networking.png)
+
+Figure 23. The cluster's Networking page, with Azure CNI Overlay and the Pod and Service ranges.
 
 Section 2.5 shows the code for Front Door, the registry, and the role assignments. At this point the cluster exists, but nothing answers at the gateway hostname yet.
 
@@ -667,27 +678,11 @@ A second rule sends all other paths to the web page, with the same header check.
 
 ### 4.5 Build pipeline
 
-Changes reach Azure along two paths, shown in Figure 4.
+Changes reach Azure along two paths, shown in Figure 24.
 
-```mermaid
-flowchart LR
-    subgraph L["Laptop, administrator's own login"]
-        UP["infra/scripts/up.sh"] --> TF["terraform apply"]
-        UP --> DL["deploy-local.sh"]
-    end
-    subgraph G["GitHub Actions, merge to main"]
-        B["build.yaml"] --> O["Log in with OIDC"]
-    end
-    TF --> AZ["Azure resources:<br/>Front Door, AKS, registry"]
-    DL -- "kubectl, Helm" --> K["AKS cluster"]
-    DL -- "az acr build" --> R["Container registry"]
-    O -- "push images" --> R
-    R -- "pull images" --> K
-```
+![Who changes what. No arrow leads from GitHub to the cluster.](figures/figure-who-changes-what.png)
 
-Figure 4. Who changes what. No arrow leads from GitHub to the cluster.
-
-<!-- Example (diagram): export Figure 4 as an image. -->
+Figure 24. Who changes what. No arrow leads from GitHub to the cluster.
 
 The workflow `.github/workflows/build.yaml` runs when code under `server/` or `client/` changes on the `main` branch. It logs in to Azure with OIDC (section 2.6), builds the two images, and pushes them to the registry, tagged with the Git commit.
 
@@ -714,9 +709,13 @@ On 29 December 2026 we rebuilt the stack from code and tested the running system
 
 Table 5. Request path tests.
 
-<!-- Example (screenshot): the web page in a browser, with the Front Door address visible. -->
+![The web page at https://minij-dev-bhgsaqageed6a2gt.z02.azurefd.net/.](figures/web-page.png)
 
-<!-- Example (terminal output): curl -I http://<frontdoor host> showing the 307 redirect, and curl https://<frontdoor host>/api/hello showing the JSON and version. -->
+Figure 25. The web page at https://minij-dev-bhgsaqageed6a2gt.z02.azurefd.net/.
+
+![The HTTP redirect and the API's answer through Front Door.](figures/cli-curl-frontdoor.png)
+
+Figure 26. The HTTP redirect and the API's answer through Front Door.
 
 The API returned version `a34a5d7c7ee7`, the commit that had been deployed.
 
@@ -732,7 +731,9 @@ We also read the Node's iptables rules, which kube-proxy writes, to confirm step
 - The second marks it for masquerade, which rewrites the source to the Node's address.
 - The third rewrites the destination to the Traefik Pod.
 
-<!-- Example (terminal output): kubectl debug node/aks-system-25167260-vmss000000 --profile=sysadmin --image=mcr.microsoft.com/azurelinux/busybox:1.36 -- chroot /host sh -c 'curl -s localhost:10249/proxyMode; iptables-save -t nat | grep traefik/traefik', then kubectl logs on the debug pod. Delete the debug pod afterwards. -->
+![A node debug Pod reports kube-proxy's mode and prints the NAT rules for Traefik's Service. The Pod was deleted afterwards.](figures/cli-iptables.png)
+
+Figure 27. A node debug Pod reports kube-proxy's mode and prints the NAT rules for Traefik's Service. The Pod was deleted afterwards.
 
 The Services' EndpointSlices listed only the Pod addresses, `10.244.0.123` for the API and `10.244.0.190` for the web page. These are the addresses Traefik connects to.
 
@@ -745,7 +746,9 @@ The Services' EndpointSlices listed only the Pod addresses, `10.244.0.123` for t
 
 Table 6. Access restriction tests.
 
-<!-- Example (terminal output): curl -m 5 http://minij-gw-dev.westeurope.cloudapp.azure.com timing out, next to the in-cluster request that gets a 404. -->
+![A direct request to the gateway hostname times out, and a request from inside the cluster without the header gets a 404.](figures/cli-access-tests.png)
+
+Figure 28. A direct request to the gateway hostname times out, and a request from inside the cluster without the header gets a 404.
 
 The second test starts inside the cluster because the NSG would block it from outside. This tests the header check on its own.
 
@@ -753,11 +756,17 @@ The second test starts inside the cluster because the NSG would block it from ou
 
 Pushing the commit `a34a5d7` to `main` started the build pipeline. The job ran for 52 seconds. It logged in to Azure with OIDC, then built and pushed both images, tagged with the full commit `a34a5d7c7ee79b0e0fd8312f82264743b70661f0`. The registry also held the images that the deploy script had built, tagged with the short commit `a34a5d7c7ee7`. The two sets of tags confirm that the deploy builds its own images (section 4.5).
 
-<!-- Example (terminal output): az acr repository show-tags -n acrminijdev --repository minijourney/server -o table, showing that each image tag is a Git commit. -->
+![Image tags in the registry. The pipeline tags images with the full commit and the deploy script with the short commit.](figures/cli-acr-tags.png)
 
-<!-- Example (screenshot): the GitHub Actions run page, showing the steps and their durations. -->
+Figure 29. Image tags in the registry. The pipeline tags images with the full commit and the deploy script with the short commit.
 
-<!-- Example (terminal output): helm history app -n app, showing the numbered revisions that a rollback uses. -->
+![The build pipeline run for commit a34a5d7.](figures/cli-github-run.png)
+
+Figure 30. The build pipeline run for commit a34a5d7.
+
+![Helm's revision history for the application.](figures/cli-helm-history.png)
+
+Figure 31. Helm's revision history for the application.
 
 | Test | Expected | Result |
 |---|---|---|

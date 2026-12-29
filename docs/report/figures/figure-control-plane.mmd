@@ -1,0 +1,17 @@
+flowchart TB
+    U["kubectl, Helm"] --> API
+    subgraph CP["Control Plane (operated by Azure)"]
+        API["API server"]
+        DB[("etcd")]
+        SCH["Scheduler"]
+        CM["Controller manager"]
+        API <--> DB
+        SCH <--> API
+        CM <--> API
+    end
+    subgraph W1["Worker Node (System Pool)"]
+        K1["kubelet"] --> P1["Traefik, the application,<br/>and AKS's own Pods"]
+        X1["kube-proxy"]
+    end
+    K1 <--> API
+    X1 <--> API

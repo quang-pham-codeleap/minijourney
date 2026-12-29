@@ -1,0 +1,7 @@
+flowchart LR
+    subgraph N["Node in the System Pool"]
+        direction LR
+        W0["Ours (3)<br/>traefik, app-client, app-server"]
+        W1["AKS agents, one per Node (6)<br/>kube-proxy, azure-cns, azure-ip-masq-agent,<br/>cloud-node-manager, 2 storage drivers"]
+        W2["AKS services (8)<br/>coredns x2, coredns-autoscaler,<br/>konnectivity-agent x2, konnectivity-agent-autoscaler,<br/>metrics-server x2"]
+    end

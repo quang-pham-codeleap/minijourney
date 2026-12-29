@@ -1,0 +1,13 @@
+flowchart LR
+    subgraph L["Laptop, administrator's own login"]
+        UP["infra/scripts/up.sh"] --> TF["terraform apply"]
+        UP --> DL["deploy-local.sh"]
+    end
+    subgraph G["GitHub Actions, merge to main"]
+        B["build.yaml"] --> O["Log in with OIDC"]
+    end
+    TF --> AZ["Azure resources:<br/>Front Door, AKS, registry"]
+    DL -- "kubectl, Helm" --> K["AKS cluster"]
+    DL -- "az acr build" --> R["Container registry"]
+    O -- "push images" --> R
+    R -- "pull images" --> K
