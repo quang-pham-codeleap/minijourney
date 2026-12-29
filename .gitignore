@@ -18,10 +18,3 @@ override.tf.json
 .idea/
 .vscode/
 *.tsbuildinfo
-
-# Archify build receipts (contain absolute local paths)
-docs/**/*.finalize.json
-docs/**/*.finalize-summary.json
-docs/**/*.delivery.json
-docs/**/*.browser-check.json
-docs/diagrams/source/receipts/

@@ -11,7 +11,7 @@ Your laptop   ─az login─> terraform apply (infra/azure, local state), deploy
 GitHub Actions ─OIDC─> build and push images to ACR
 ```
 
-See [docs/plans/PLAN.md](docs/plans/PLAN.md) for the design, the guardrails and the acceptance criteria, and [docs/proposal-kubernetes-vs-vm.md](docs/proposal-kubernetes-vs-vm.md) for why this runs on AKS instead of a single VM.
+See [docs/report/report.md](docs/report/report.md) for how a request travels through the stack and why it is built this way.
 
 | Path | What |
 |---|---|
@@ -52,6 +52,14 @@ See [docs/plans/PLAN.md](docs/plans/PLAN.md) for the design, the guardrails and 
 az login                     # pick "Playground" if prompted
 az account show              # must say Playground / CODE LEAP AG
 ```
+
+### Playground rules
+
+The subscription is shared with colleagues and has policies of its own:
+
+- Touch only `rg-minij-dev` and the AKS-managed `MC_rg-minij-dev_*` group. `rg-playground*`, `MC_rg-playground_*`, `rg-thanh-hoang`, `cl-*` and `NetworkWatcherRG` belong to others.
+- A Deny policy allows only Front Door Standard and VM sizes with 2 vCPUs or fewer.
+- The westeurope vCPU quota is 10 for the whole subscription, and a colleague's cluster may use 4 of them. Keep this stack at 6 or less, upgrade surge included (`node_max_count` in `infra/azure/variables.tf`).
 
 ## First-time setup
 
@@ -105,7 +113,7 @@ The deploy identity `id-minij-github-dev` trusts one subject: jobs in the GitHub
 
 ## Cost control
 
-The estimate is about €150–220/month with the cluster running 24/7 (docs/plans/PLAN.md section 7).
+The estimate is about €135/month with the cluster running 24/7 (report Appendix C).
 
 ```bash
 az aks stop  -g rg-minij-dev -n aks-minij-dev    # stops node billing
@@ -155,8 +163,6 @@ Things that change or can go wrong on a recreate:
 - The GitHub identity can only push images (`AcrPush` on the registry) and read the resource group (`Reader`). It has no AKS roles.
 
 ## Troubleshooting
-
-See docs/plans/PLAN.md section 8. The short version:
 
 - `Forbidden` right after an apply → role assignments are still propagating; wait 1–5 minutes.
 - The Traefik Service is stuck `<pending>` → `kubectl -n traefik describe svc traefik`. A common cause is the DNS label `minij-gw-dev` already being taken in westeurope (labels are unique per region).

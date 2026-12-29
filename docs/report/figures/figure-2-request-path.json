@@ -1,0 +1,452 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "minijourney: one request from the browser to a Pod",
+    "output": "docs/report/figures/figure-2-request-path.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/quang-pham-codeleap/minijourney.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "a34a5d7c7ee79b0e0fd8312f82264743b70661f0"
+    },
+    "views": [
+      {
+        "id": "request",
+        "label": "Request path",
+        "focus": [
+          "browser",
+          "afd",
+          "pip_lb",
+          "nsg",
+          "kube_proxy",
+          "traefik",
+          "server",
+          "client"
+        ],
+        "note": "Steps 1 to 6 match section 3.1. Two proxies (steps 2 and 6) and one address translation (step 5)."
+      },
+      {
+        "id": "filters",
+        "label": "The two filters",
+        "focus": [
+          "nsg",
+          "traefik"
+        ],
+        "note": "Step 4: the NSG admits only Front Door's addresses. Step 6: Traefik admits only our Front Door's ID."
+      },
+      {
+        "id": "control",
+        "label": "Control Plane",
+        "focus": [
+          "control_plane",
+          "kube_proxy_pod",
+          "kube_proxy",
+          "traefik"
+        ],
+        "note": "The Control Plane hands the kube-proxy Pod and the Traefik Pod their rules. No request passes through it."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "GET /api/hello",
+      "pos": [
+        40,
+        40
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "infra/azure/azure_front_door.tf",
+          "line": 8,
+          "end_line": 12,
+          "label": "public endpoint"
+        }
+      ]
+    },
+    {
+      "id": "afd",
+      "type": "cloud",
+      "label": "Azure Front Door",
+      "sublabel": "ends TLS · adds X-Azure-FDID",
+      "tag": "Terraform",
+      "pos": [
+        330,
+        40
+      ],
+      "size": [
+        200,
+        64
+      ],
+      "sources": [
+        {
+          "path": "infra/azure/azure_front_door.tf",
+          "line": 1,
+          "end_line": 6,
+          "label": "profile, Standard tier"
+        },
+        {
+          "path": "infra/azure/azure_front_door.tf",
+          "line": 24,
+          "end_line": 36,
+          "label": "origin = gateway hostname"
+        },
+        {
+          "path": "infra/azure/azure_front_door.tf",
+          "line": 38,
+          "end_line": 50,
+          "label": "route, HttpOnly forwarding"
+        }
+      ]
+    },
+    {
+      "id": "pip_lb",
+      "type": "cloud",
+      "label": "Public IP + Load Balancer",
+      "sublabel": "minij-gw-dev · keeps the destination",
+      "tag": "AKS",
+      "pos": [
+        330,
+        230
+      ],
+      "size": [
+        200,
+        64
+      ],
+      "sources": [
+        {
+          "path": "deploy/traefik/values.yaml",
+          "line": 25,
+          "end_line": 26,
+          "label": "Service type LoadBalancer"
+        },
+        {
+          "path": "deploy/deploy-local.sh",
+          "line": 40,
+          "end_line": 43,
+          "label": "DNS label annotation"
+        },
+        {
+          "path": "infra/azure/local.tf",
+          "line": 4,
+          "end_line": 6,
+          "label": "gateway hostname"
+        }
+      ]
+    },
+    {
+      "id": "nsg",
+      "type": "security",
+      "label": "NSG on aks-subnet",
+      "sublabel": "admits AzureFrontDoor.Backend :80",
+      "tag": "AKS",
+      "pos": [
+        680,
+        230
+      ],
+      "size": [
+        200,
+        64
+      ],
+      "sources": [
+        {
+          "path": "deploy/deploy-local.sh",
+          "line": 40,
+          "end_line": 43,
+          "label": "allowed service tag annotation"
+        }
+      ]
+    },
+    {
+      "id": "kube_proxy",
+      "type": "backend",
+      "label": "iptables rules",
+      "sublabel": "Node kernel · rewrite dst and src",
+      "tag": "AKS",
+      "pos": [
+        680,
+        420
+      ],
+      "size": [
+        200,
+        64
+      ],
+      "sources": [
+        {
+          "path": "infra/azure/azure_aks.tf",
+          "line": 19,
+          "end_line": 27,
+          "label": "Azure CNI overlay, default kube-proxy"
+        }
+      ]
+    },
+    {
+      "id": "kube_proxy_pod",
+      "type": "backend",
+      "label": "kube-proxy Pod",
+      "sublabel": "uses the Node's address",
+      "tag": "AKS",
+      "pos": [
+        420,
+        420
+      ],
+      "size": [
+        180,
+        64
+      ],
+      "sources": [
+        {
+          "path": "infra/azure/azure_aks.tf",
+          "line": 19,
+          "end_line": 27,
+          "label": "Azure CNI overlay, default kube-proxy"
+        }
+      ]
+    },
+    {
+      "id": "traefik",
+      "type": "security",
+      "label": "Traefik Pod",
+      "sublabel": ":8000 · checks X-Azure-FDID and path",
+      "tag": "Helm",
+      "pos": [
+        680,
+        610
+      ],
+      "size": [
+        200,
+        64
+      ],
+      "sources": [
+        {
+          "path": "deploy/traefik/values.yaml",
+          "line": 1,
+          "end_line": 20,
+          "label": "Traefik values, Gateway listener web"
+        },
+        {
+          "path": "deploy/deploy-local.sh",
+          "line": 37,
+          "end_line": 50,
+          "label": "installed by deploy-local.sh with Helm"
+        },
+        {
+          "path": "deploy/helm/app/templates/httproute.yaml",
+          "line": 16,
+          "end_line": 30,
+          "label": "HTTPRoute rules"
+        }
+      ]
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "API Pod (app-server)",
+      "sublabel": ":8080",
+      "tag": "Helm",
+      "pos": [
+        550,
+        800
+      ],
+      "size": [
+        210,
+        64
+      ],
+      "sources": [
+        {
+          "path": "deploy/helm/app/templates/server-deployment.yaml",
+          "line": 26,
+          "end_line": 32,
+          "label": "container port 8080"
+        },
+        {
+          "path": "server/src/app.ts",
+          "line": 17,
+          "end_line": 20,
+          "label": "/api/hello"
+        }
+      ]
+    },
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "Web page Pod (app-client)",
+      "sublabel": "nginx :8080",
+      "tag": "Helm",
+      "pos": [
+        810,
+        800
+      ],
+      "size": [
+        210,
+        64
+      ],
+      "sources": [
+        {
+          "path": "deploy/helm/app/templates/client-deployment.yaml",
+          "line": 24,
+          "end_line": 30,
+          "label": "container port 8080"
+        },
+        {
+          "path": "client/nginx.conf",
+          "line": 1,
+          "end_line": 6,
+          "label": "nginx, non-root"
+        }
+      ]
+    },
+    {
+      "id": "control_plane",
+      "type": "cloud",
+      "label": "Control Plane",
+      "sublabel": "run by Azure · not on the path",
+      "tag": "AKS",
+      "pos": [
+        40,
+        420
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "infra/azure/azure_aks.tf",
+          "line": 1,
+          "end_line": 17,
+          "label": "managed cluster, Entra ID login"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Microsoft edge",
+      "wraps": [
+        "afd"
+      ],
+      "pad": 18
+    },
+    {
+      "kind": "region",
+      "label": "Azure westeurope · AKS node resource group (MC_)",
+      "wraps": [
+        "pip_lb",
+        "nsg"
+      ],
+      "pad": 26
+    },
+    {
+      "kind": "region",
+      "label": "Worker Node (System Pool) · Node in 10.224.0.0/16 · Pods in 10.244.0.0/16",
+      "wraps": [
+        "kube_proxy",
+        "kube_proxy_pod",
+        "traefik",
+        "server",
+        "client"
+      ],
+      "pad": 30
+    }
+  ],
+  "connections": [
+    {
+      "from": "browser",
+      "to": "afd",
+      "label": "1 · HTTPS :443",
+      "variant": "emphasis"
+    },
+    {
+      "from": "afd",
+      "to": "pip_lb",
+      "label": "2 · new HTTP connection :80",
+      "variant": "emphasis"
+    },
+    {
+      "from": "pip_lb",
+      "to": "nsg",
+      "label": "3 · destination kept",
+      "variant": "emphasis"
+    },
+    {
+      "from": "nsg",
+      "to": "kube_proxy",
+      "label": "4 · Front Door only",
+      "variant": "security"
+    },
+    {
+      "from": "kube_proxy",
+      "to": "traefik",
+      "label": "5 · DNAT + SNAT to :8000",
+      "variant": "emphasis"
+    },
+    {
+      "from": "traefik",
+      "to": "server",
+      "label": "6 · /api",
+      "variant": "emphasis"
+    },
+    {
+      "from": "traefik",
+      "to": "client",
+      "label": "6 · other paths"
+    },
+    {
+      "from": "kube_proxy_pod",
+      "to": "kube_proxy",
+      "label": "writes",
+      "variant": "dashed"
+    },
+    {
+      "from": "control_plane",
+      "to": "kube_proxy_pod",
+      "label": "watch: Services",
+      "variant": "dashed"
+    },
+    {
+      "from": "control_plane",
+      "to": "traefik",
+      "label": "watch: HTTPRoutes",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Proxies and address translation",
+      "items": [
+        "New connection (proxy): Front Door at step 2, Traefik at step 6",
+        "Same connection, addresses rewritten: the Node's iptables rules at step 5, written by the kube-proxy Pod"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Two filters",
+      "items": [
+        "Step 4: the NSG admits only AzureFrontDoor.Backend on TCP :80",
+        "Step 6: Traefik routes only requests whose X-Azure-FDID is our profile ID; anything else gets 404"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Who creates what",
+      "items": [
+        "Azure: the Control Plane, in Microsoft's subscription",
+        "Terraform: Front Door and the AKS cluster with its Node Pool",
+        "AKS: the Node, VNet, NSG, Public IP and Load Balancer, all in the MC_ group",
+        "deploy-local.sh (Helm): Traefik, the web page, the API and the HTTPRoute"
+      ]
+    }
+  ]
+}

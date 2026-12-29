@@ -44,7 +44,7 @@ resource "azurerm_cdn_frontdoor_route" "default" {
   patterns_to_match      = ["/*"]
   supported_protocols    = ["Http", "Https"]
   https_redirect_enabled = true
-  forwarding_protocol    = "HttpOnly" # TLS ends at Front Door (see docs/plans/PLAN.md section 10)
+  forwarding_protocol    = "HttpOnly"
   link_to_default_domain = true
   # No cache block: caching disabled.
 }
