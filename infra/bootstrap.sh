@@ -6,7 +6,7 @@
 # Idempotent: safe to re-run.
 set -euo pipefail
 
-# The state location has one copy: the file both roots pass to `terraform init -backend-config=`.
+# The state location has one copy: the file `terraform init -backend-config=` reads.
 BACKEND_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/backends/dev.json"
 backend() { jq -er --arg k "$1" '.[$k]' "$BACKEND_FILE"; }
 
@@ -93,9 +93,4 @@ for attempt in 1 2 3 4 5 6; do
   sleep 20
 done
 
-cat <<EOF
-
-Bootstrap done. Next:
-  terraform -chdir=infra/azure   init -backend-config=../backends/dev.json
-  terraform -chdir=infra/cluster init -backend-config=../backends/dev.json
-EOF
+log "Bootstrap done"

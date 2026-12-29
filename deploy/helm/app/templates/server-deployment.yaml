@@ -16,10 +16,7 @@ spec:
       labels:
         {{- include "app.selector" $sel | nindent 8 }}
     spec:
-      serviceAccountName: {{ .Values.server.serviceAccountName }}
       automountServiceAccountToken: false
-      nodeSelector:
-        {{- toYaml .Values.nodeSelector | nindent 8 }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       terminationGracePeriodSeconds: 30

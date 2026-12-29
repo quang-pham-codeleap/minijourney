@@ -9,10 +9,7 @@ resource "azurerm_kubernetes_cluster" "main" {
   automatic_upgrade_channel = "patch"
   node_os_upgrade_channel   = "NodeImage"
 
-  # AKS can't disable the OIDC issuer once it is on. Nothing uses it since the secret path was removed.
-  oidc_issuer_enabled       = true
-  workload_identity_enabled = false
-  local_account_disabled    = true
+  local_account_disabled = true
 
   azure_active_directory_role_based_access_control {
     azure_rbac_enabled = true
@@ -22,8 +19,6 @@ resource "azurerm_kubernetes_cluster" "main" {
   network_profile {
     network_plugin      = "azure"
     network_plugin_mode = "overlay"
-    network_data_plane  = "cilium"
-    network_policy      = "cilium"
     pod_cidr            = "10.244.0.0/16"
     service_cidr        = "10.51.0.0/16"
     dns_service_ip      = "10.51.0.10"
@@ -31,15 +26,15 @@ resource "azurerm_kubernetes_cluster" "main" {
     outbound_type       = "loadBalancer"
   }
 
-  # Small system pool, tainted CriticalAddonsOnly so app pods and Traefik
-  # land on the workload pool instead.
+  # One pool runs both AKS's add-ons and the app.
   default_node_pool {
-    name                         = "system"
-    vm_size                      = var.system_vm_size
-    node_count                   = 1
-    only_critical_addons_enabled = true
-    temporary_name_for_rotation  = "systemtmp"
-    tags                         = local.tags
+    name                        = "system"
+    vm_size                     = var.node_vm_size
+    auto_scaling_enabled        = true
+    min_count                   = var.node_min_count
+    max_count                   = var.node_max_count
+    temporary_name_for_rotation = "systemtmp"
+    tags                        = local.tags
 
     upgrade_settings {
       max_surge = "1"
@@ -47,7 +42,7 @@ resource "azurerm_kubernetes_cluster" "main" {
   }
 
   # azurerm 5.x requires this block. "Manual" = classic node pools (no
-  # node auto-provisioning / Karpenter); the pools are defined in Terraform.
+  # node auto-provisioning / Karpenter); the pool is defined in Terraform.
   node_provisioning_profile {
     mode = "Manual"
   }
@@ -65,32 +60,9 @@ resource "azurerm_kubernetes_cluster" "main" {
       # Patch auto-upgrade moves the version; don't fight it on every plan.
       kubernetes_version,
       default_node_pool[0].orchestrator_version,
+      # The autoscaler owns the node count.
+      default_node_pool[0].node_count,
     ]
-  }
-}
-
-resource "azurerm_kubernetes_cluster_node_pool" "workload" {
-  name                  = "workload"
-  kubernetes_cluster_id = azurerm_kubernetes_cluster.main.id
-  vm_size               = var.workload_vm_size
-  mode                  = "User"
-
-  auto_scaling_enabled = true
-  min_count            = var.workload_min_count
-  max_count            = var.workload_max_count
-
-  node_labels = {
-    pool = "workload"
-  }
-
-  upgrade_settings {
-    max_surge = "1"
-  }
-
-  tags = local.tags
-
-  lifecycle {
-    ignore_changes = [orchestrator_version, node_count]
   }
 }
 

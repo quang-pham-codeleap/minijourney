@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Live acceptance checks against the deployed stack (docs/plans/PLAN.md section 6).
 # Offline checks (fmt, validate, tests) are in verify.sh.
-# Requires: terraform outputs from infra/azure, a working kubeconfig for the cluster.
+# Requires: terraform outputs from infra/azure, az login, a working kubeconfig for the cluster.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -36,20 +36,15 @@ fi
 
 echo "5. In-cluster request without X-Azure-FDID -> 404"
 code="$(kubectl run "verify-curl-$RANDOM" -n app --rm -i --restart=Never --quiet \
-  --image=curlimages/curl --overrides='{"spec":{"nodeSelector":{"pool":"workload"}}}' -- \
+  --image=curlimages/curl -- \
   curl -s -o /dev/null -w '%{http_code}' http://traefik.traefik.svc/api/healthz 2>/dev/null)"
 # `kubectl run -i` can print the output twice when attach races the log stream ("404404").
 code="$(grep -oE '[0-9]{3}' <<<"$code" | tail -1)"
 [[ "$code" == "404" ]] && pass "Traefik returned 404" || fail "Traefik returned '$code'"
 
-echo "7. GitHub identity cannot write outside namespace app"
-# AKS appends "- Azure does not have opinion for this non AAD user" for impersonated users,
-# so compare only the first word. (Impersonation without an oid checks Kubernetes RBAC only.)
-ans="$(kubectl auth can-i create deployments -n default --as="$github_oid" 2>/dev/null)"
-ans="${ans%% *}"
-[[ "$ans" == "no" ]] && pass "can-i create deployments -n default: no" || fail "can-i -n default: $ans"
-ans="$(kubectl auth can-i create httproutes.gateway.networking.k8s.io -n app --as="$github_oid" 2>/dev/null)"
-[[ "$ans" == "yes" ]] && pass "can-i create httproutes -n app: yes" || fail "can-i httproutes -n app: $ans"
+echo "7. GitHub identity can only push images (AcrPush, Reader), no AKS roles"
+roles="$(az role assignment list --all --assignee "$github_oid" --query '[].roleDefinitionName' -o tsv | sort | paste -sd, -)"
+[[ "$roles" == "AcrPush,Reader" ]] && pass "roles: $roles" || fail "roles: '$roles' (expected AcrPush,Reader)"
 
 echo
 [[ $fails -eq 0 ]] && echo "All checks passed." || { echo "$fails check(s) failed."; exit 1; }

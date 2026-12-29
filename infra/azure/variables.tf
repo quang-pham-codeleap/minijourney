@@ -63,25 +63,19 @@ variable "kubernetes_version" {
 
 # Playground (westeurope) does not offer B2s and has 0 vCPU quota for the Basv2 and DASv5 families.
 # Check before changing:  az vm list-usage -l westeurope  /  az vm list-skus -l westeurope
-variable "system_vm_size" {
-  description = "2 vCPU / 4 GB, family Dalv6 (NVMe)."
-  type        = string
-  default     = "Standard_D2als_v6"
-}
-
-variable "workload_vm_size" {
-  description = "2 vCPU / 8 GB, family Dav6 (NVMe), successor of D2as_v5."
+variable "node_vm_size" {
+  description = "2 vCPU / 8 GB, family Dav6 (NVMe)."
   type        = string
   default     = "Standard_D2as_v6"
 }
 
-variable "workload_min_count" {
+variable "node_min_count" {
   type    = number
   default = 1
 }
 
-variable "workload_max_count" {
-  description = "Keep peak vCPU (system + workload max + 1 surge) at or below 8."
+variable "node_max_count" {
+  description = "Keep peak vCPU (max nodes + 1 upgrade surge node) at or below 6."
   type        = number
   default     = 2
 }

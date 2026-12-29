@@ -1,6 +1,5 @@
-# What CI gets: GitHub Actions logs in as this identity through OIDC (no stored secret), pushes
-# images and deploys the Helm chart into the app namespace only. The CRD permissions Azure RBAC
-# cannot express are in infra/cluster/integration_github.tf.
+# What CI gets: GitHub Actions logs in as this identity through OIDC (no stored secret) and only
+# builds and pushes images. Deploys run from a laptop (deploy/deploy-local.sh).
 
 locals {
   github_oidc_subject = coalesce(
@@ -28,16 +27,7 @@ module "github_identity" {
       scope = azurerm_container_registry.main.id
       role  = "AcrPush"
     }
-    # Lets `az aks get-credentials` fetch a kubeconfig; grants nothing inside the cluster.
-    aks_cluster_user = {
-      scope = azurerm_kubernetes_cluster.main.id
-      role  = "Azure Kubernetes Service Cluster User Role"
-    }
-    # Namespace-scoped: the deploy identity can only write inside the app namespace.
-    aks_rbac_writer_app = {
-      scope = "${azurerm_kubernetes_cluster.main.id}/namespaces/${local.app_namespace}"
-      role  = "Azure Kubernetes Service RBAC Writer"
-    }
+    # `az acr login --name` looks the registry up through Azure Resource Manager.
     rg_reader = {
       scope = azurerm_resource_group.main.id
       role  = "Reader"

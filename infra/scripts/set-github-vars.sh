@@ -24,10 +24,6 @@ AZURE_TENANT_ID=tenant_id
 AZURE_SUBSCRIPTION_ID=subscription_id
 ACR_NAME=acr_name
 ACR_LOGIN_SERVER=acr_login_server
-AKS_NAME=aks_name
-AKS_RESOURCE_GROUP=resource_group
-FRONTDOOR_ID=frontdoor_id
-FRONTDOOR_HOSTNAME=frontdoor_endpoint_hostname
 "
 
 for pair in $mapping; do

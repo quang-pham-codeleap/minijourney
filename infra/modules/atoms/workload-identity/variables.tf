@@ -19,9 +19,8 @@ variable "federated_credential" {
   description = <<-EOT
     Who may log in as this identity.
       name     Name of the credential on the identity.
-      issuer   OIDC issuer: the AKS cluster's issuer URL, or https://token.actions.githubusercontent.com.
-      subject  Exact subject claim, e.g. system:serviceaccount:<namespace>:<sa> or
-               repo:<owner>/<repo>:environment:<env>.
+      issuer   OIDC issuer, e.g. https://token.actions.githubusercontent.com.
+      subject  Exact subject claim, e.g. repo:<owner>/<repo>:environment:<env>.
   EOT
   type = object({
     name    = string

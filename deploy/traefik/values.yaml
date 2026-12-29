@@ -1,0 +1,34 @@
+deployment:
+  replicas: 1
+
+providers:
+  kubernetesIngress:
+    enabled: false
+  kubernetesGateway:
+    enabled: true
+
+# Creates Gateway "traefik-gateway" (namespace traefik) with listener "web".
+gateway:
+  enabled: true
+  listeners:
+    web:
+      namespacePolicy:
+        from: All
+
+ports:
+  websecure:
+    expose:
+      default: false # TLS ends at Front Door
+
+# The Service annotations are all set by deploy-local.sh: --set-json replaces
+# a values-file map instead of merging into it.
+service:
+  type: LoadBalancer
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi

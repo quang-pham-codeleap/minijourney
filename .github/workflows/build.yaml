@@ -1,0 +1,60 @@
+# A merge to main builds and pushes images to ACR. Deploys run from a laptop
+# (deploy/deploy-local.sh). Run this by hand with workflow_dispatch.
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "client/**"
+      - ".github/workflows/build.yaml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write # GitHub OIDC -> Entra ID federated credential (no stored Azure secrets)
+  contents: read
+
+concurrency:
+  group: build-dev
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and push images
+    runs-on: ubuntu-latest
+    environment: dev # federated credential subject: ...:environment:dev
+    timeout-minutes: 15
+    env:
+      SHA: ${{ github.sha }}
+      # GitHub environment *variables* set by infra/scripts/set-github-vars.sh.
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: ACR login
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Build and push server image
+        run: |
+          docker buildx build server \
+            --tag "$ACR_LOGIN_SERVER/minijourney/server:$SHA" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --push
+
+      - name: Build and push client image
+        run: |
+          docker buildx build client \
+            --tag "$ACR_LOGIN_SERVER/minijourney/client:$SHA" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --push

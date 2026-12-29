@@ -10,7 +10,6 @@ server:
     repository: minijourney/server
     tag: ""             # commit SHA; also exposed as APP_VERSION
   replicas: 1
-  serviceAccountName: server   # created by infra/cluster
   resources:
     requests: { cpu: 50m, memory: 96Mi }
     limits: { cpu: 500m, memory: 256Mi }
@@ -33,9 +32,6 @@ httpRoute:
   gatewayName: traefik-gateway
   gatewayNamespace: traefik
   sectionName: web
-
-nodeSelector:
-  pool: workload
 
 podSecurityContext:
   runAsNonRoot: true

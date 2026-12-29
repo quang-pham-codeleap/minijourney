@@ -17,8 +17,6 @@ spec:
         {{- include "app.selector" $sel | nindent 8 }}
     spec:
       automountServiceAccountToken: false
-      nodeSelector:
-        {{- toYaml .Values.nodeSelector | nindent 8 }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
