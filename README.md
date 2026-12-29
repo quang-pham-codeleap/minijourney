@@ -7,7 +7,7 @@ Browser ─HTTPS─> Front Door Standard ─HTTP─> PIP (NSG: AzureFrontDoor.Ba
                                         └─> Traefik (Gateway API) in AKS
                                               ├─ /api ─> server (Fastify)
                                               └─ /    ─> client (Vite/React SPA on nginx)
-Your laptop   ─az login─> terraform apply (infra/azure), deploy/deploy-local.sh (Gateway API CRDs, Traefik, app)
+Your laptop   ─az login─> terraform apply (infra/azure, local state), deploy/deploy-local.sh (Gateway API CRDs, Traefik, app)
 GitHub Actions ─OIDC─> build and push images to ACR
 ```
 
@@ -15,15 +15,12 @@ See [docs/plans/PLAN.md](docs/plans/PLAN.md) for the design, the guardrails and 
 
 | Path | What |
 |---|---|
-| `infra/bootstrap.sh` | Run once: registers `Microsoft.Cdn`, creates the Terraform state storage (Entra ID auth only) and gives you blob access to it |
-| `infra/backends/dev.json` | The Terraform state location, used by `infra/azure` and by `bootstrap.sh` |
-| `infra/azure/` | The Terraform root: RG, AKS, ACR, identity, RBAC, Front Door |
+| `infra/azure/` | The Terraform root: RG, AKS, ACR, identity, RBAC, Front Door. Its state is the local, gitignored `terraform.tfstate` |
 | `infra/modules/atoms/` | `workload-identity`, called from `infra/azure` for the GitHub identity |
 | `infra/scripts/verify.sh` | Offline checks: `fmt`, `validate`, mocked tests. No Azure login needed |
-| `infra/scripts/smoke.sh` | Live acceptance checks against the deployed stack |
 | `infra/scripts/set-github-vars.sh` | Copies Terraform outputs into the GitHub environment `dev` |
-| `infra/scripts/up.sh` | Creates or updates the whole stack in one run: bootstrap, `terraform apply`, deploy, GitHub variables, smoke checks. Safe to re-run |
-| `infra/scripts/destroy.sh` | Deletes the whole stack, keeps the state storage. Recreate with `up.sh` |
+| `infra/scripts/up.sh` | Creates or updates the whole stack in one run: `terraform apply`, deploy, GitHub variables. Safe to re-run |
+| `infra/scripts/destroy.sh` | Deletes the whole stack. Recreate with `up.sh` |
 | `server/` | Node 22 + TypeScript + Fastify API on `:8080` |
 | `client/` | Vite + React SPA, served by unprivileged nginx on `:8080` |
 | `deploy/helm/app/` | One chart for both workloads and the HTTPRoute |
@@ -37,8 +34,8 @@ See [docs/plans/PLAN.md](docs/plans/PLAN.md) for the design, the guardrails and 
 
 | File | Holds |
 |---|---|
-| `main.tf` | `terraform {}`: version pins, and the backend with only its `key`. The rest of the state location comes from `../backends/dev.json` |
-| `provider_<name>.tf` | Provider configuration |
+| `main.tf` | `terraform {}`: version pins. No backend block, so the state stays local (see [Terraform state](#terraform-state)) |
+| `provider_<name>.tf` | Provider configuration. `provider_azurerm.tf` also registers `Microsoft.Cdn`, the only subscription-wide change |
 | `variables.tf`, `local.tf`, `outputs.tf` | Inputs, names, and outputs grouped by the consumer that reads them |
 | `azure_<thing>.tf` | Shared infrastructure, together with the grants it needs itself |
 | `integration_<consumer>.tf` | Everything one consumer gets. `integration_github.tf` has what CI may do: push images |
@@ -70,11 +67,9 @@ git push -u origin main      # triggers .github/workflows/build.yaml (images onl
 
 | Step | Command | Result |
 |---|---|---|
-| 1 | `infra/bootstrap.sh` | `Microsoft.Cdn` registered, Terraform state storage, your blob data role |
-| 2 | `terraform -chdir=infra/azure apply -var-file=vars/dev.tfvars` | Resource group, AKS, ACR, Front Door, GitHub identity (~10-15 min, AKS takes most of it) |
-| 3 | `deploy/deploy-local.sh` | Cluster credentials, images built in ACR Tasks, Gateway API CRDs, Traefik, the app |
-| 4 | `infra/scripts/set-github-vars.sh` | The GitHub environment variables the build workflow reads |
-| 5 | `infra/scripts/smoke.sh` | Live checks, after waiting for Front Door to serve (a new endpoint can take 5-15 min) |
+| 1 | `terraform -chdir=infra/azure apply -var-file=vars/dev.tfvars` | `Microsoft.Cdn` registered if it isn't yet, then resource group, AKS, ACR, Front Door, GitHub identity (~10-15 min, AKS takes most of it) |
+| 2 | `deploy/deploy-local.sh` | Cluster credentials, images built in ACR Tasks, Gateway API CRDs, Traefik, the app |
+| 3 | `infra/scripts/set-github-vars.sh` | The GitHub environment variables the build workflow reads |
 
 Terraform grants whoever applies it AKS RBAC Cluster Admin, and `deploy-local.sh` fetches the cluster credentials, so after `up.sh` you have `kubectl`:
 
@@ -83,6 +78,14 @@ kubectl get nodes                      # 1 node (autoscales to 2)
 kubectl -n traefik get svc traefik     # EXTERNAL-IP = a public IP AKS created, reachable at minij-gw-dev.westeurope.cloudapp.azure.com
 kubectl get gateway -A                 # traefik-gateway PROGRAMMED=True
 ```
+
+### Terraform state
+
+There is no remote backend. One person applies this stack from one laptop, so Terraform keeps its state in `infra/azure/terraform.tfstate` on that laptop, and `.gitignore` keeps it out of git. What follows from that:
+
+- **Run everything from the laptop that holds the state.** `up.sh`, `destroy.sh`, `deploy-local.sh` and `set-github-vars.sh` all read it, either through `terraform apply`/`destroy` or through `terraform output`.
+- **Back it up.** Without the file Terraform no longer knows the live resources. You would have to `terraform import` each one, or delete `rg-minij-dev` by hand and recreate the stack. Terraform keeps the previous version next to it in `terraform.tfstate.backup`.
+- **Handing the stack to someone else** means handing them this file over a private channel. It holds resource ids and the cluster's connection details.
 
 ### GitHub OIDC subject
 
@@ -115,7 +118,7 @@ Front Door's base fee (~€35/month) keeps running while the cluster is stopped.
 
 **Current state: running** (recreated on 2026-12-28 without the VNet, gateway public IP, Network Contributor grant and WAF).
 
-`infra/scripts/destroy.sh` deletes everything Terraform created: `rg-minij-dev` and the AKS-managed `MC_rg-minij-dev_*` group. It keeps what `bootstrap.sh` created (the state storage; cents per month), so you can recreate the stack.
+`infra/scripts/destroy.sh` deletes everything Terraform created: `rg-minij-dev` and the AKS-managed `MC_rg-minij-dev_*` group. The only thing left in Azure is the `Microsoft.Cdn` registration, which costs nothing, so the same script is also the teardown for good (check with the owner first). The local state stays, empty, and `up.sh` recreates the stack from it.
 
 Run it with the sandbox login (`export AZURE_CONFIG_DIR=<profile dir>`, then `az account show` must say Playground). Take any portal or terminal screenshots you need **before** deleting.
 
@@ -137,20 +140,12 @@ While the stack is deleted, a push that touches `server/` or `client/` fails the
 
 Things that change or can go wrong on a recreate:
 
-- **The Front Door URL is new** (`minij-dev-<new hash>.azurefd.net`). Old links and screenshots show the previous one. `smoke.sh` prints it, or run `terraform -chdir=infra/azure output -raw frontdoor_endpoint_hostname`.
+- **The Front Door URL is new** (`minij-dev-<new hash>.azurefd.net`). Old links and screenshots show the previous one. `deploy-local.sh` prints it at the end, or run `terraform -chdir=infra/azure output -raw frontdoor_endpoint_hostname`.
 - **The GitHub variables go stale.** The GitHub identity's client id changes. Run `set-github-vars.sh` before the next push, or the build workflow fails.
 - **Role assignments take 1–5 min** to propagate. If `deploy-local.sh` or `kubectl` says `Forbidden` right after `terraform apply`, wait and run it again.
-- **Front Door takes 5–15 min** after creation before it serves traffic. Until then `smoke.sh` fails its Front Door checks; run it again later.
+- **Front Door takes 5–15 min** after creation before it serves traffic. Until then the URL returns an error; try again later.
 - **VM sizes or quota may have changed** in the Playground subscription. Check `az vm list-usage -l westeurope` and set `node_vm_size` in `infra/azure/vars/dev.tfvars` if the apply rejects a size.
 - **The registry name `acrminijdev` is global** (`acr<prefix><environment>`). If someone else claimed it while the stack was deleted, change `prefix` in `infra/azure/vars/dev.tfvars`; that renames every resource, which is fine on a fresh create.
-
-## Teardown (everything, for good)
-
-**Check with the owner first.** Run `infra/scripts/destroy.sh`, then remove the state storage that `bootstrap.sh` created:
-
-```bash
-az group delete -n rg-minij-tfstate
-```
 
 ## Security notes
 

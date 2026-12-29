@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Offline checks for the one Terraform root (infra/azure): no Azure login, no state backend.
-# fmt, validate, and the mocked tests in infra/azure/tests. Live checks are in smoke.sh.
 set -euo pipefail
 
 INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
