@@ -163,7 +163,7 @@ The Azure cloud provider is not in this list. It runs with the Control Plane, ou
 
 ### 2.3 Networking
 
-This section explains the networking ideas that the rest of the report uses, first in general and then inside Kubernetes. Section 2.5 shows Azure's version of the first three.
+This section explains the networking ideas that the rest of the report uses, first in general and then inside Kubernetes. Section 2.5 shows Azure's version of the general ideas in sections 2.3.1 to 2.3.3.
 
 #### 2.3.1 Addresses and ranges
 
@@ -174,12 +174,12 @@ This section explains the networking ideas that the rest of the report uses, fir
 
 #### 2.3.2 Proxies and address translation
 
-A request's addresses can change in two ways on its way to a server:
+Two kinds of device can sit between a client and a server and change the addresses that the server sees:
 
 - A reverse proxy ends the client's connection, reads the request, and opens a new connection to the server. Because it reads the request, it can route by path or header.
 - Network address translation (NAT) rewrites the addresses of a connection without ending it. Rewriting the destination is called DNAT, and rewriting the source is called SNAT.
 
-A Load Balancer that works at layer 4 is closer to NAT. It sees only addresses and ports, and passes connections on without reading them.
+A Load Balancer that works at layer 4 behaves like NAT rather than like a proxy. It sees only addresses and ports, and passes connections on without reading them.
 
 #### 2.3.3 Firewalls
 
@@ -238,7 +238,7 @@ A block has three parts:
 - A name used inside the code, here `main`.
 - Settings, here `name`, `location`, and `tags`.
 
-Other blocks refer to this one as `azurerm_resource_group.main.name`. Terraform uses these references to decide the order in which to create things. Working with Terraform then comes down to three things:
+Other blocks refer to this one as `azurerm_resource_group.main.name`. Terraform uses these references to decide the order in which to create things. Two commands do the work, and a state file connects them:
 
 - `terraform plan` shows what would change.
 - `terraform apply` makes the changes.
@@ -256,17 +256,13 @@ We use Helm for two charts:
 - Traefik, from Traefik's public chart, with our settings in `deploy/traefik/values.yaml`.
 - Our own chart, `deploy/helm/app`, which installs the web page and the API.
 
-Working with Helm then comes down to three things:
-
-- `helm upgrade --install` installs the chart, or upgrades it if it is already installed.
-- Every install or upgrade is saved as a numbered revision.
-- `helm rollback` returns to an earlier revision if a new one is bad [9].
+`helm upgrade --install` installs the chart, or upgrades it if it is already installed. Every install or upgrade is saved as a numbered revision, and `helm rollback` returns to an earlier revision if a new one is bad [9].
 
 <!-- Example (terminal output): helm list -A, showing our two releases, traefik (chart traefik-42.1.3) in the namespace traefik and app in the namespace app, with their revision numbers. A third release, aks-managed-overlay-upgrade-data in kube-system, belongs to AKS. -->
 
 ### 2.5 Azure services
 
-This section describes the Azure resources in the project. Each subsection starts with what creates the resource. Terraform creates the ones we configure ourselves, and AKS creates the rest when the cluster or a Kubernetes Service needs them (section 2.2.3).
+This section describes the Azure resources in the project. Each subsection starts with what creates the resource. Terraform creates the resources declared in `infra/azure/`, and AKS creates the rest when the cluster or a Kubernetes Service needs them (section 2.2.3).
 
 #### 2.5.1 Resource groups
 
@@ -496,7 +492,7 @@ Table 1 shows the addresses after each step.
 
 Table 1. The addresses at each step.
 
-Four more points complete the picture:
+The list leaves out four details:
 
 - The response. The API answers with JSON and its version, and the response goes back the same way.
 - The API's Service. Traefik uses it only as a list of ready Pods and connects to a Pod directly, so the Service is not a hop.
@@ -576,17 +572,17 @@ The NSG alone is not enough, because Front Door's addresses are shared by every 
 
 ### 3.5 Why it looks like this
 
-AKS instead of one virtual machine. A virtual machine behind Front Door would cost about €115 a month instead of about €135, and it would be simpler to run. We chose AKS because the course is about the networking layers that a virtual machine or a fully managed service would hide. For this application alone, AKS costs more than it needs to.
+**AKS instead of one virtual machine.** A virtual machine behind Front Door would cost about €115 a month instead of about €135, and it would be simpler to run. We chose AKS because the course is about the networking layers that a virtual machine or a fully managed service would hide. For this application alone, AKS costs more than it needs to.
 
-A Public IP instead of a private connection. The cleanest design would give the cluster no public address, and Front Door would reach it through Private Link. That needs the Premium tier, which section 1.3 rules out. With a Public IP, the two filters in section 3.4 are necessary.
+**A Public IP instead of a private connection.** The cleanest design would give the cluster no public address, and Front Door would reach it through Private Link. That needs the Premium tier, which section 1.3 rules out. With a Public IP, the two filters in section 3.4 are necessary.
 
-HTTPS only up to Front Door. Front Door provides the certificate, so the cluster needs none. The cost is that the hop from Front Door to the cluster is plain HTTP. We accepted that for a test environment.
+**HTTPS only up to Front Door.** Front Door provides the certificate, so the cluster needs none. The cost is that the hop from Front Door to the cluster is plain HTTP. We accepted that for a test environment.
 
-A fixed hostname instead of a fixed IP. AKS creates the Public IP and deletes it when the cluster is rebuilt, so the address changes. Front Door therefore points at the IP's hostname, `minij-gw-dev.westeurope.cloudapp.azure.com`, which stays the same. A fixed IP created in Terraform would need two more annotations on Traefik's Service, `azure-pip-name` and `azure-load-balancer-resource-group`, and the Network Contributor role on `rg-minij-dev` for the cluster's identity. One risk remains. Hostnames like this are unique within an Azure region, so if someone else takes `minij-gw-dev` while our stack is deleted, we have to choose a new one.
+**A fixed hostname instead of a fixed IP.** AKS creates the Public IP and deletes it when the cluster is rebuilt, so the address changes. Front Door therefore points at the IP's hostname, `minij-gw-dev.westeurope.cloudapp.azure.com`, which stays the same. A fixed IP created in Terraform would need two more annotations on Traefik's Service, `azure-pip-name` and `azure-load-balancer-resource-group`, and the Network Contributor role on `rg-minij-dev` for the cluster's identity. One risk remains. Hostnames like this are unique within an Azure region, so if someone else takes `minij-gw-dev` while our stack is deleted, we have to choose a new one.
 
-One Node Pool instead of two. AKS recommends a separate System Pool for its own components [3]. For a cluster this small, a second pool doubled the Node cost and kept a mostly idle Node running. Our single pool is below Microsoft's minimums for production, which are at least two Nodes and machines with at least 4 vCPUs [3]. That is acceptable for a test environment, but not for a real one.
+**One Node Pool instead of two.** AKS recommends a separate System Pool for its own components [3]. For a cluster this small, a second pool doubled the Node cost and kept a mostly idle Node running. Our single pool is below Microsoft's minimums for production, which are at least two Nodes and machines with at least 4 vCPUs [3]. That is acceptable for a test environment, but not for a real one.
 
-Deploys from a laptop instead of from the pipeline. Deploying from GitHub Actions would give its identity rights in two systems: an Azure role for the Namespace `app`, and a separate Kubernetes role for HTTPRoutes, which the Azure role doesn't cover. Deploying from a laptop uses the administrator's own login, so the pipeline needs no access to the cluster at all. The cost is that a deploy is a manual step.
+**Deploys from a laptop instead of from the pipeline.** Deploying from GitHub Actions would give its identity rights in two systems: an Azure role for the Namespace `app`, and a separate Kubernetes role for HTTPRoutes, which the Azure role doesn't cover. Deploying from a laptop uses the administrator's own login, so the pipeline needs no access to the cluster at all. The cost is that a deploy is a manual step.
 
 ## 4. Setup
 
@@ -602,7 +598,7 @@ One script, `infra/scripts/up.sh`, builds the whole system from a laptop. It run
 
 Table 4. Build steps.
 
-Each step converges. It compares what exists with the code and changes only the difference, so running `up.sh` again on a live stack changes only what the code changed. After a failure, the whole script can simply run again. Terraform's state is a file on the laptop that runs the script. One person builds the stack from one laptop, so a shared copy in Azure would add a storage account without solving a problem.
+Each step converges. It compares what exists with the code and changes only the difference. Running `up.sh` again on a live stack is therefore safe, and after a failure the whole script can run again. Terraform's state is a file on the laptop that runs the script. One person builds the stack from one laptop, so a shared copy in Azure would add a storage account without solving a problem.
 
 Tearing down is one command, `infra/scripts/destroy.sh`, which runs `terraform destroy`. Deleting the cluster deletes its `MC_` group (section 2.5.1), and with it Traefik's Public IP and Load Balancer, so nothing inside the cluster has to be removed first.
 
