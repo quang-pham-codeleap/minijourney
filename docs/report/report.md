@@ -1,18 +1,10 @@
 # Deploying a web application to Kubernetes on Azure
 
-System and Network Administration, project report
-
-<!-- DRAFT. Comments like this one are notes for us; remove them before copying to Google Docs. -->
-
-<!-- Live values in chapters 2, 3 and 5 come from the stack running on 29 Dec 2026 (gateway IP 135.236.115.152). They change on every rebuild; if you rebuild before taking screenshots, update them with kubectl get nodes,pods,svc -A -o wide and az network public-ip list on the MC_ group. -->
-
-<!-- The body keeps the diagrams and the proof in chapter 5; command evidence for chapters 2 to 4 is in Appendix D. Portal and web screenshots in figures/ were captured on 29 Dec 2026. Diagram sources are figures/*.mmd, rendered with mermaid.ink. Each "Example (terminal output)" comment holds the exact command to run; paste a screenshot of its output there. -->
+Project report
 
 ## Abstract
 
 We deployed minijourney, a small two-container web application, to Azure Kubernetes Service (AKS) and made it reachable from the internet through Azure Front Door. The application is simple on purpose. The project is about the path a request takes from a browser to a container, and about closing every other way into the cluster. A request crosses two reverse proxies, Front Door and Traefik, and one address translation on the Node, done by iptables rules that kube-proxy writes. Two filters make Front Door the only way in: a network security group that admits only Front Door's addresses, and a header check that admits only our own Front Door. Terraform creates the Azure resources, a script installs everything inside the cluster with Helm, and GitHub Actions builds the images without a stored password. Automated tests confirmed the path and both filters. The main weakness is that traffic between Front Door and the cluster is not encrypted. All the code is at https://github.com/quang-pham-codeleap/minijourney, and the file paths in this report are relative to that repository.
-
-<!-- The repository is private. Make it public, or add the readers as collaborators, before handing in the report. -->
 
 ## 1. Introduction
 
@@ -22,7 +14,7 @@ minijourney has two parts, which this report calls the web page and the API. The
 
 Deploying a container to Kubernetes does not make it reachable from the internet. A Pod has only a private address inside the cluster, and that address changes whenever the Pod is replaced. Something has to connect a stable public address to whichever Pod is running, and keep everyone else out.
 
-The application would fit on one virtual machine. We used Kubernetes anyway, because this path from a public address to a private Pod involves load balancing, address translation, and firewalls, which all are relevant to this course.
+The application would fit on one virtual machine. We used Kubernetes anyway, because this path from a public address to a private Pod involves load balancing, address translation, and firewalls, which are the topics this project set out to learn.
 
 ### 1.2 Research questions
 
@@ -881,7 +873,7 @@ We started with a bigger goal than the system in this report. We wanted to rebui
 
 ### 6.2 What we cut, and why
 
-The first version worked, but it had more parts than we could understand, test, and explain within one course. Over the weeks we removed every part that didn't serve the four research questions.
+The first version worked, but it had more parts than we could understand, test, and explain in a project of this size. Over the weeks we removed every part that didn't serve the four research questions.
 
 | Removed                                          | Why                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1434,32 +1426,7 @@ The page shows:
 - Pod CIDR `10.244.0.0/16`, Service CIDR `10.51.0.0/16`, and DNS service IP `10.51.0.10`.
 - Cilium dataplane not enabled, which matches the kube-proxy data plane in section 4.2.
 
-## Appendix E: Task assignment
-
-Two authors worked on this project. The table lists the author responsible for each part.
-
-| Part | What it covers | Responsible |
-|---|---|---|
-| Azure resources | The Terraform code in `infra/azure/`: resource group, AKS cluster, container registry, Front Door, GitHub identity, and role assignments | Author A |
-| Build and teardown | The scripts `infra/scripts/up.sh`, `destroy.sh`, and `set-github-vars.sh` | Author A |
-| Cluster platform | `deploy/deploy-local.sh`, the Gateway API object types, and Traefik with its settings in `deploy/traefik/values.yaml` | Author A |
-| Helm chart | `deploy/helm/app`: the two Deployments, the two Services, and the HTTPRoute with the header check | Author A |
-| Build pipeline | `.github/workflows/build.yaml` and its OIDC login | Author A |
-| Application | The web page in `client/` (React, served by nginx) and the API in `server/` (Fastify) | Author B |
-| Testing and evidence | The tests in chapter 5 and the command evidence in Appendix D | Author B |
-| Report | This document | Author B |
-
-## Appendix F: Self-grading
-
-The table gives each author's share of the total work, as both authors agree on it. The shares reflect the tasks in Appendix E.
-
-| Author | Share of the work |
-|---|---|
-| Author A | … % |
-| Author B | … % |
-| Total | 100 % |
-
-## Appendix G: AI usage
+## Appendix E: AI usage
 
 We used two AI coding assistants that work in the terminal, omp and Claude Code. Both ran Anthropic's Claude models, mainly Claude Opus 5.5 and Claude Opus 5.6, with Claude Haiku 4.5 for a few small tasks. The assistants could read the repository and, when the authors asked them to, run commands such as `kubectl` and `az` under the authors' own logins. This appendix states where we used them and how far. The scale has four levels:
 
