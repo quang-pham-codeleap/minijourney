@@ -138,7 +138,7 @@ A System Pool is still made of Worker Nodes. It has nothing to do with the Contr
 
 #### 2.2.3 Two resource groups
 
-The project's Azure resources sit in two resource groups:
+The project's Azure resources, which section 2.5 describes one by one, sit in two resource groups:
 
 - `rg-minij-dev` holds what Terraform declares: the cluster object `aks-minij-dev`, the registry `acrminijdev`, Front Door `afd-minij-dev`, and the GitHub identity `id-minij-github-dev`.
 - `MC_rg-minij-dev_aks-minij-dev_westeurope` holds what AKS creates by itself: the Node virtual machines, the VNet, the Load Balancer `kubernetes`, the NSG, two Public IPs, and the kubelet identity `aks-minij-dev-agentpool`. AKS owns this group. We change it only through Kubernetes objects or AKS settings, never by hand.
@@ -191,7 +191,7 @@ A firewall decides which traffic may reach a machine. The kind used in this proj
 
 #### 2.3.4 Pod networking
 
-Pod addresses come from `10.244.0.0/16`, a private range that exists only inside the cluster [4]. Pods can reach each other across Nodes, but nothing outside the cluster can reach a Pod directly. Outside traffic first arrives at a Node, and the Node passes it on to a Pod.
+Our cluster uses Azure CNI Overlay, an AKS network mode in which Pod addresses come from `10.244.0.0/16`, a private range that exists only inside the cluster [4]. Pods can reach each other across Nodes, but nothing outside the cluster can reach a Pod directly. Outside traffic first arrives at a Node, and the Node passes it on to a Pod.
 
 kube-proxy handles that last step, as in any standard Kubernetes cluster:
 
@@ -262,15 +262,13 @@ We use Helm for two charts:
 
 ### 2.5 Azure services
 
-This section describes the Azure resources in the project. Each subsection starts with what creates the resource. Terraform creates the resources declared in `infra/azure/`, and AKS creates the rest when the cluster or a Kubernetes Service needs them (section 2.2.3).
+This section describes the Azure resources in the project. Each subsection starts with what creates the resource.
 
 #### 2.5.1 Resource groups
 
 Created by Terraform (`rg-minij-dev`) and by AKS (the `MC_` group, together with the cluster).
 
-A resource group is a folder for Azure resources. Permissions and costs can be read per group, and deleting a group deletes everything in it. Section 2.2.3 describes what each of our two groups holds.
-
-Deleting the cluster also deletes its `MC_` group.
+A resource group is a folder for Azure resources. Permissions and costs can be read per group, and deleting a group deletes everything in it. Section 2.2.3 describes what each of our two groups holds. Deleting the cluster also deletes its `MC_` group.
 
 <!-- Example (screenshot): the Azure portal's resource group list, showing rg-minij-dev and the MC_ group. -->
 
@@ -280,18 +278,18 @@ Created by Terraform, in `infra/azure/azure_front_door.tf`.
 
 Front Door is Microsoft's global reverse proxy [10]. Browsers connect to an anycast address, so they reach a nearby Microsoft location, and Front Door ends the HTTPS connection there with a certificate that Microsoft manages. It then forwards the request to an origin, the server behind it, and adds the header `X-Azure-FDID` with the ID of the Front Door profile. A Front Door setup has four parts:
 
-- The profile holds everything else and has the unique ID that goes into `X-Azure-FDID`.
+- The profile holds the other three parts and owns that ID.
 - The endpoint is the public hostname that browsers use.
 - The origin is the server that requests are forwarded to.
 - The route decides which requests go to which origin, and over which protocol.
 
-Front Door comes in a Standard and a Premium tier. Only Premium can reach an origin over Private Link, a private connection into a Virtual Network. These blocks, shortened from that file, create our Front Door:
+These shortened blocks create our Front Door:
 
 ```hcl
 resource "azurerm_cdn_frontdoor_profile" "main" {
   name                = "afd-${local.name}"
   resource_group_name = azurerm_resource_group.main.name
-  sku_name            = "Standard_AzureFrontDoor" # policy: Premium is denied in Playground
+  sku_name            = "Standard_AzureFrontDoor" # policy: Premium is denied in our subscription
 }
 
 resource "azurerm_cdn_frontdoor_endpoint" "main" {
@@ -318,7 +316,7 @@ The route accepts every path, redirects HTTP to HTTPS, and forwards to the origi
 
 #### 2.5.3 Public IP and Load Balancer
 
-Created by AKS, in the `MC_` group. The gateway IP and its Load Balancer rule appear together with Traefik's Service, and the outbound IP comes with the cluster.
+Created by AKS, in the `MC_` group.
 
 A Public IP address is an Azure resource of its own:
 
@@ -333,10 +331,10 @@ Azure Load Balancer works at layer 4 (section 2.3.2). It has three parts:
 
 One Load Balancer setting matters for this project. With floating IP enabled, the Load Balancer forwards each packet without changing its destination address. The Node therefore still sees the Public IP as the destination. The iptables rules in step 5 of section 3.1 match on that address.
 
-AKS creates the gateway IP and its rules for Traefik's Service, the only Service of type `LoadBalancer` in the cluster:
+AKS creates the gateway IP, the Public IP that receives Front Door's traffic, for Traefik's Service, the only Service of type `LoadBalancer` in the cluster:
 
 1. Helm creates the Service. Kubernetes gives it a cluster address, and its public address shows as `<pending>`.
-2. The Azure cloud provider notices the Service. It creates a Public IP, adds a frontend, a rule, and a health probe to the Load Balancer, and writes an NSG rule (section 2.5.4).
+2. The Azure cloud provider notices the Service. It creates a Public IP, adds a frontend, a rule, and a health probe to the Load Balancer, and writes an NSG rule (section 3.4).
 3. The cloud provider writes the Public IP into the Service. kube-proxy adds the IP to its rules, and Traefik copies it to the Gateway.
 
 Annotations on the Service control details such as the DNS label [11]. Section 4.3 shows the annotations we use.
@@ -353,7 +351,7 @@ A network security group (NSG) is Azure's firewall for virtual machines, and it 
 
 A rule can name a service tag instead of an address range. A service tag is a list of IP ranges that Microsoft keeps up to date for one of its services. `AzureFrontDoor.Backend` is the tag for the addresses that Front Door uses to reach origins [12].
 
-When AKS creates the network itself, as here, it attaches its NSG to the Node subnet. If we brought our own subnet, AKS would leave that subnet alone and change only the NSG settings of the network interfaces [13].
+When AKS creates the network itself, as in our cluster, it attaches its NSG to the Node subnet. If we brought our own subnet, AKS would leave that subnet alone and change only the NSG settings of the network interfaces [13].
 
 #### 2.5.5 Container registry
 
@@ -474,9 +472,9 @@ Figure 2. One request from the browser to a Pod. The large frame is the Worker N
 
 <!-- Figure 2 source: figures/figure-2-request-path.json, an archify architecture spec. Re-render and re-export the PNG with archify if the design changes. -->
 
-1. Browser to Front Door. The browser looks up the Front Door hostname, `minij-dev-bhgsaqageed6a2gt.z02.azurefd.net`, and gets an anycast address, so it reaches a nearby Microsoft location. It connects over HTTPS on port 443.
+1. Browser to Front Door. The browser looks up the Front Door hostname, `minij-dev-bhgsaqageed6a2gt.z02.azurefd.net`, and connects over HTTPS on port 443 to a nearby Microsoft location (section 2.5.2).
 2. Front Door to the Public IP. Front Door ends the HTTPS connection and adds the header `X-Azure-FDID` with our profile's ID. It then opens a new HTTP connection to `minij-gw-dev.westeurope.cloudapp.azure.com` on port 80, which resolves to `135.236.115.152`. This is the first proxy.
-3. Load Balancer to the Node. The Load Balancer forwards the packet to a Node without changing its destination, so the packet is still addressed to `135.236.115.152:80`. There is only one Node, so it is always the one that runs Traefik.
+3. Load Balancer to the Node. With floating IP (section 2.5.3), the packet reaches a Node still addressed to `135.236.115.152:80`. There is only one Node, so it is always the one that runs Traefik.
 4. NSG. The NSG on the Node subnet drops the packet unless it comes from Front Door's addresses. This is the first filter (section 3.4).
 5. Node to the Traefik Pod. The Node's iptables rules, written by the kube-proxy Pod, rewrite the destination to the Traefik Pod, `10.244.0.240:8000`, and the source to the Node, `10.224.0.4`. The connection stays the same. This is the address translation. The source changes because Traefik's Service keeps the default `externalTrafficPolicy: Cluster`, which lets any Node forward the packet, even to a Pod on another Node. Traefik's reply therefore goes back to the forwarding Node, which undoes both changes [15].
 6. Traefik Pod to the API Pod. Traefik answers 404 unless `X-Azure-FDID` holds our ID. This is the second filter. The path starts with `/api`, so Traefik opens a new connection to a ready API Pod, `10.244.0.123:8080`. Any other path would go to the web page's Pod. This is the second proxy.
@@ -492,12 +490,10 @@ Table 1 shows the addresses after each step.
 
 Table 1. The addresses at each step.
 
-The list leaves out four details:
+The list leaves out two details:
 
 - The response. The API answers with JSON and its version, and the response goes back the same way.
-- The API's Service. Traefik uses it only as a list of ready Pods and connects to a Pod directly, so the Service is not a hop.
-- The Control Plane. It gave the kube-proxy Pod the Services and the Traefik Pod the HTTPRoutes ahead of time, as the dashed arrows show.
-- A second Node. If the autoscaler adds one and the Load Balancer picks it at step 3, that Node's iptables rules make the same changes as in step 5 and forward the packet to Traefik's Node.
+- The Control Plane. It gave the kube-proxy Pod the Services and the Traefik Pod the HTTPRoutes ahead of time, as the dashed arrows from the Control Plane show.
 
 Section 5.2 shows how we checked these steps on the running system.
 
@@ -521,7 +517,7 @@ Figure 3. The Pods on the Node.
 The AKS Pods are of two kinds, and section 2.2.4 says what each one does:
 
 - Agents. Every Node runs one copy of each of six AKS agents. A second Node would add six more Pods.
-- Services. AKS also runs cluster-wide services, such as the cluster DNS (`coredns`). These run once per cluster, on any Node.
+- Services. AKS also runs cluster-wide services, such as the cluster DNS (`coredns`). Each is one Deployment for the whole cluster, with one or two replicas on any Node.
 
 Our cluster has one Node Pool, named `system`. It is in System mode and accepts any Pod, so AKS's Pods and ours share it. During the same tests the Node used 6% of its CPU and 24% of its memory, so a separate Node for AKS's components would mostly sit idle. The autoscaler adds a second Node, the pool's maximum, when the Pods' resource requests no longer fit on one.
 
@@ -539,16 +535,16 @@ Table 2. Address ranges.
 
 The ranges must not overlap, or routing would be ambiguous. We let AKS create the Node network, because nothing else in the project needs to share it. With the overlay, Pods take no addresses from it, so the subnet only has to fit the Nodes. Azure keeps the first four addresses of every subnet for itself, which is why the Node's address is `10.224.0.4`.
 
-The Load Balancer, which AKS names `kubernetes`, has two Public IPs:
+The Load Balancer `kubernetes` (section 2.2.3) has two Public IPs:
 
-- `135.236.115.152` has the name `minij-gw-dev.westeurope.cloudapp.azure.com`. It receives Front Door's traffic and passes it on to Traefik.
+- `135.236.115.152`, the gateway IP, has the name `minij-gw-dev.westeurope.cloudapp.azure.com`. It receives Front Door's traffic and passes it on to Traefik.
 - `20.13.98.178` has no name. AKS creates it with the cluster and uses it for traffic that the Nodes send out to the internet.
 
 <!-- Example (screenshot): the public IP in the MC_ resource group, showing its DNS name minij-gw-dev.westeurope.cloudapp.azure.com. -->
 
 ### 3.4 Restricting access
 
-The cluster's Public IP can be reached from anywhere, so two filters protect it.
+The gateway IP can be reached from anywhere, so two filters protect it.
 
 | Filter | Where | Lets through |
 |---|---|---|
@@ -572,15 +568,15 @@ The NSG alone is not enough, because Front Door's addresses are shared by every 
 
 ### 3.5 Why it looks like this
 
-**AKS instead of one virtual machine.** A virtual machine behind Front Door would cost about €115 a month instead of about €135, and it would be simpler to run. We chose AKS because the course is about the networking layers that a virtual machine or a fully managed service would hide. For this application alone, AKS costs more than it needs to.
+**AKS instead of one virtual machine.** A virtual machine behind Front Door would cost about €115 a month instead of about €135, and it would be simpler to run. We chose AKS for the reason given in section 1.1. For this application alone, AKS costs more than it needs to.
 
-**A Public IP instead of a private connection.** The cleanest design would give the cluster no public address, and Front Door would reach it through Private Link. That needs the Premium tier, which section 1.3 rules out. With a Public IP, the two filters in section 3.4 are necessary.
+**A Public IP instead of a private connection.** The cleanest design would give the cluster no public address, and Front Door would reach it through Private Link, which section 1.3 rules out. With a Public IP, the two filters in section 3.4 are necessary.
 
 **HTTPS only up to Front Door.** Front Door provides the certificate, so the cluster needs none. The cost is that the hop from Front Door to the cluster is plain HTTP. We accepted that for a test environment.
 
-**A fixed hostname instead of a fixed IP.** AKS creates the Public IP and deletes it when the cluster is rebuilt, so the address changes. Front Door therefore points at the IP's hostname, `minij-gw-dev.westeurope.cloudapp.azure.com`, which stays the same. A fixed IP created in Terraform would need two more annotations on Traefik's Service, `azure-pip-name` and `azure-load-balancer-resource-group`, and the Network Contributor role on `rg-minij-dev` for the cluster's identity. One risk remains. Hostnames like this are unique within an Azure region, so if someone else takes `minij-gw-dev` while our stack is deleted, we have to choose a new one.
+**A fixed hostname instead of a fixed IP.** AKS creates the Public IP and deletes it when the cluster is rebuilt, so the address changes. Front Door therefore points at the IP's hostname, `minij-gw-dev.westeurope.cloudapp.azure.com`, which stays the same. A fixed IP created in Terraform would need two more annotations on Traefik's Service, `azure-pip-name` and `azure-load-balancer-resource-group`, and the Network Contributor role on `rg-minij-dev` for the cluster's identity. One risk remains. A DNS label is unique within its region (section 2.5.3), so if someone else takes `minij-gw-dev` while our stack is deleted, we have to choose a new one.
 
-**One Node Pool instead of two.** AKS recommends a separate System Pool for its own components [3]. For a cluster this small, a second pool doubled the Node cost and kept a mostly idle Node running. Our single pool is below Microsoft's minimums for production, which are at least two Nodes and machines with at least 4 vCPUs [3]. That is acceptable for a test environment, but not for a real one.
+**One Node Pool instead of two.** AKS recommends a separate System Pool for its own components [3]. For a cluster this small, a second pool doubled the Node cost, and section 3.2 shows that the extra Node would mostly sit idle. Our single pool is below Microsoft's minimums for production, which are at least two Nodes and machines with at least 4 vCPUs [3]. That is acceptable for a test environment, but not for a real one.
 
 **Deploys from a laptop instead of from the pipeline.** Deploying from GitHub Actions would give its identity rights in two systems: an Azure role for the Namespace `app`, and a separate Kubernetes role for HTTPRoutes, which the Azure role doesn't cover. Deploying from a laptop uses the administrator's own login, so the pipeline needs no access to the cluster at all. The cost is that a deploy is a manual step.
 
@@ -600,11 +596,11 @@ Table 4. Build steps.
 
 Each step converges. It compares what exists with the code and changes only the difference. Running `up.sh` again on a live stack is therefore safe, and after a failure the whole script can run again. Terraform's state is a file on the laptop that runs the script. One person builds the stack from one laptop, so a shared copy in Azure would add a storage account without solving a problem.
 
-Tearing down is one command, `infra/scripts/destroy.sh`, which runs `terraform destroy`. Deleting the cluster deletes its `MC_` group (section 2.5.1), and with it Traefik's Public IP and Load Balancer, so nothing inside the cluster has to be removed first.
+Tearing down is one command, `infra/scripts/destroy.sh`, which runs `terraform destroy`. Deleting the cluster deletes its `MC_` group (section 2.5.1), and with it the gateway IP and the Load Balancer, so nothing inside the cluster has to be removed first.
 
 ### 4.2 Azure resources
 
-One `terraform apply` creates the resources that section 2.5 lists as created by Terraform, and AKS then adds its own. The cluster's settings match chapter 2:
+One `terraform apply` creates the resources that section 2.5 lists as created by Terraform, and AKS then adds its own. These cluster settings produce the address ranges in Table 2 and the Node Pool in section 3.2:
 
 ```hcl
 resource "azurerm_kubernetes_cluster" "main" {
@@ -628,6 +624,8 @@ resource "azurerm_kubernetes_cluster" "main" {
 }
 ```
 
+We set no `network_data_plane`, so AKS uses its default data plane, kube-proxy with iptables, rather than Cilium.
+
 <!-- Example (screenshot): AKS cluster, Networking page, showing Azure CNI Overlay and the pod and service ranges. -->
 
 Section 2.5 shows the code for Front Door, the registry, and the role assignments. At this point the cluster exists, but nothing answers at the gateway hostname yet.
@@ -637,10 +635,10 @@ Section 2.5 shows the code for Front Door, the registry, and the role assignment
 `deploy/deploy-local.sh` first fetches the cluster's credentials with the administrator's own Entra ID login. It then installs everything inside the cluster, in this order:
 
 1. The Gateway API object types, version 1.6.1, with `kubectl apply --server-side`. They are not part of Kubernetes itself, and the Traefik chart doesn't include them.
-2. Traefik, chart version 42.1.3, with `helm upgrade --install`. Its settings are in `deploy/traefik/values.yaml`. Helm creates the Namespace `traefik`.
+2. Traefik, chart version 42.1.3, with `helm upgrade --install`. Helm creates the Namespace `traefik`.
 3. The application (section 4.4).
 
-Traefik's Service has the type `LoadBalancer`, so AKS creates a Public IP for it (section 2.5.3). The script passes two annotations that connect it to the rest of the design:
+The script passes two annotations to Traefik's Service that connect the gateway IP to the rest of the design:
 
 ```
 # Give the public IP the hostname minij-gw-dev.westeurope.cloudapp.azure.com
@@ -693,7 +691,7 @@ Figure 4. Who changes what. No arrow leads from GitHub to the cluster.
 
 The workflow `.github/workflows/build.yaml` runs when code under `server/` or `client/` changes on the `main` branch. It logs in to Azure with OIDC (section 2.6), builds the two images, and pushes them to the registry, tagged with the Git commit.
 
-The OIDC login needed one detail. GitHub sends this repository's tokens with numeric IDs in the subject, `repo:quang-pham-codeleap@173035195/minijourney@1454223792:environment:dev`, and Azure accepts a token only if the federated credential names that exact text.
+The OIDC login needed one detail. GitHub sends this repository's tokens with numeric IDs in the subject, `repo:quang-pham-codeleap@173035195/minijourney@1454223792:environment:dev`, so the federated credential has to name those IDs too.
 
 A deploy runs from a laptop with `deploy-local.sh`. The script builds its own images inside the registry with `az acr build`, so the laptop needs no Docker. It tags them with the commit and installs them with `helm upgrade --install --atomic`. If the new Pods aren't ready within five minutes, Helm rolls back to the previous revision. The deploy doesn't use the pipeline's images, so the pipeline mainly proves that every commit on `main` builds.
 
@@ -777,7 +775,7 @@ The four questions have these answers:
 
 - Q1. A request passes two reverse proxies, Front Door and Traefik, and one address translation on the Node. The iptables rules in section 5.2 show the translation.
 - Q2. The NSG drops traffic that doesn't come from Front Door, and the header check rejects requests from any other Front Door profile. One test per filter confirmed this (section 5.3).
-- Q3. No password is stored anywhere. The pipeline logs in with a short-lived OIDC token and can only push images, and a person deploys with their own Entra ID login (section 5.4).
+- Q3. No password is stored anywhere. The pipeline logs in with a short-lived OIDC token and has no access to the cluster, as Table 7 confirms. A person deploys with their own Entra ID login (section 4.3).
 - Q4. Yes. The stack was rebuilt from code in about eight minutes and passed every test (section 5.5).
 
 The design has these limitations:
