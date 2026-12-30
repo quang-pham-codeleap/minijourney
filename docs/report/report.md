@@ -539,9 +539,22 @@ One script, `infra/scripts/up.sh`, builds the whole system from a laptop. It run
 
 Table 4. Build steps.
 
-Each step converges. It compares what exists with the code and changes only the difference. Running `up.sh` again on a live stack is therefore safe, and after a failure the whole script can run again. Terraform's state is a file on the laptop that runs the script. One person builds the stack from one laptop, so a shared copy in Azure would add a storage account without solving a problem.
+Each step converges, which makes the script safe to repeat:
 
-Tearing down is one command, `infra/scripts/destroy.sh`, which runs `terraform destroy`. Deleting the cluster deletes its `MC_` group (section 2.5.1), and with it the gateway IP and the Load Balancer, so nothing inside the cluster has to be removed first.
+- Each step compares what exists with the code and changes only the difference.
+- Running `up.sh` again on a live stack is therefore safe.
+- After a failure, the whole script can run again.
+
+Terraform's state stays on the laptop:
+
+- The state is a file on the laptop that runs the script.
+- One person builds the stack from one laptop, so a shared copy in Azure would add a storage account without solving a problem.
+
+Tearing down is one command, `infra/scripts/destroy.sh`:
+
+- It runs `terraform destroy`.
+- Deleting the cluster deletes its `MC_` group (section 2.5.1), and with it the gateway IP and the Load Balancer.
+- So nothing inside the cluster has to be removed first.
 
 ### 4.2 Azure resources
 
@@ -616,11 +629,24 @@ Changes reach Azure along two paths, shown in Figure 4.
 
 Figure 4. Who changes what. No arrow leads from GitHub to the cluster.
 
-The workflow `.github/workflows/build.yaml` runs when code under `server/` or `client/` changes on the `main` branch. It logs in to Azure with OIDC (section 2.6), builds the two images, and pushes them to the registry, tagged with the Git commit.
+**The pipeline.** The workflow `.github/workflows/build.yaml` runs when code under `server/` or `client/` changes on the `main` branch:
 
-The OIDC login needed one detail. GitHub sends this repository's tokens with numeric IDs in the subject, `repo:quang-pham-codeleap@173035195/minijourney@1454223792:environment:dev`, so the federated credential has to name those IDs too.
+- It logs in to Azure with OIDC (section 2.6).
+- It builds the two images.
+- It pushes them to the registry, tagged with the Git commit.
 
-A deploy runs from a laptop with `deploy-local.sh`. The script builds its own images inside the registry with `az acr build`, so the laptop needs no Docker. It tags them with the commit and installs them with `helm upgrade --install --atomic`. If the new Pods aren't ready within five minutes, Helm rolls back to the previous revision. The deploy doesn't use the pipeline's images, so the pipeline mainly proves that every commit on `main` builds.
+The OIDC login needed one detail:
+
+- GitHub sends this repository's tokens with numeric IDs in the subject, `repo:quang-pham-codeleap@173035195/minijourney@1454223792:environment:dev`.
+- The federated credential therefore has to name those IDs too.
+
+**The deploy.** A deploy runs from a laptop with `deploy-local.sh`:
+
+- The script builds its own images inside the registry with `az acr build`, so the laptop needs no Docker.
+- It tags them with the commit and installs them with `helm upgrade --install --atomic`.
+- If the new Pods aren't ready within five minutes, Helm rolls back to the previous revision.
+
+The deploy doesn't use the pipeline's images, so the pipeline mainly proves that every commit on `main` builds.
 
 ## 5. Results
 
@@ -1426,7 +1452,30 @@ The page shows:
 - Pod CIDR `10.244.0.0/16`, Service CIDR `10.51.0.0/16`, and DNS service IP `10.51.0.10`.
 - Cilium dataplane not enabled, which matches the kube-proxy data plane in section 4.2.
 
-## Appendix E: AI usage
+## Appendix E: Task assignment
+
+Two authors worked on this project. The table lists the author responsible for each part.
+
+| Part | What it covers | Responsible |
+|---|---|---|
+| Azure resources | The Terraform code in `infra/azure/`: resource group, AKS cluster, container registry, Front Door, GitHub identity, and role assignments | Author A |
+| Build and teardown | The scripts `infra/scripts/up.sh`, `destroy.sh`, and `set-github-vars.sh` | Author A |
+| Cluster platform | `deploy/deploy-local.sh`, the Gateway API object types, and Traefik with its settings in `deploy/traefik/values.yaml` | Author A |
+| Helm chart | `deploy/helm/app`: the two Deployments, the two Services, and the HTTPRoute with the header check | Author A |
+| Build pipeline | `.github/workflows/build.yaml` and its OIDC login | Author A |
+| Application | The web page in `client/` (React, served by nginx) and the API in `server/` (Fastify) | Author B |
+| Testing and evidence | The tests in chapter 5 and the command evidence in Appendix D | Author B |
+| Report | This document | Author B |
+
+## Appendix F: Self-grading
+
+We would give this project a grade of **80 out of 100**. We set out to do a challenging project with many unknowns, from Azure to Kubernetes.
+
+**Why not lower.** We put a lot of effort into learning these technologies and getting the whole system to work. All four research questions have an answer that we tested on the running system (section 5.6). We can follow a request through every step from the browser to the Pod, and each of the two filters blocks traffic on its own (sections 5.2 and 5.3). The whole stack was also rebuilt from code in about eight minutes (section 5.5).
+
+**Why not higher.** We over-engineered the first design. It had more parts than we could understand, test, and explain, so we had to cut many of them (section 6.2). Our progress report was also not very good. Security still has gaps: traffic between Front Door and the cluster is not encrypted, nothing limits how many requests one client can send, and any Pod can connect to any other Pod (section 5.6).
+
+## Appendix G: AI usage
 
 We used two AI coding assistants that work in the terminal, omp and Claude Code. Both ran Anthropic's Claude models, mainly Claude Opus 5.5 and Claude Opus 5.6, with Claude Haiku 4.5 for a few small tasks. The assistants could read the repository and, when the authors asked them to, run commands such as `kubectl` and `az` under the authors' own logins. This appendix states where we used them and how far. The scale has four levels:
 
@@ -1441,7 +1490,8 @@ We used two AI coding assistants that work in the terminal, omp and Claude Code.
 |---|---|---|---|
 | Design decisions | … | | Chose the architecture and the tradeoffs in section 3.5 |
 | Infrastructure and application code | … | | Wrote, deployed, and tested the code in the repository |
-| Report text | High | Drafted and rewrote the text over several rounds, restructured the chapters, and suggested wording | Set the content and structure, checked every technical claim, and made the final edits |
+| Report structure | Low | Suggested changes to the structure and restructured chapters as the authors directed | Decided on the chapters, their order, and what each one covers |
+| Report text | High | Drafted and rewrote the text over several rounds and suggested wording | Set the content, checked every technical claim, and made the final edits |
 | Figures and screenshots | Medium | Rendered the diagrams from their sources and captured the Azure portal screenshots | Chose what each figure shows and checked it against the running system |
 | Command evidence | Medium | Suggested the commands and drafted the explanations of their output | Ran the commands and took the terminal screenshots |
 
